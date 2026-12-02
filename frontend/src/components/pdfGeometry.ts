@@ -31,13 +31,13 @@ export function captureImage(source: HTMLCanvasElement, box: Box): string {
     clip.width = pixels.width
     clip.height = pixels.height
     const ctx = clip.getContext('2d', { alpha: false })
-    if (!ctx) throw new Error('无法读取 PDF 画布')
+    if (!ctx) throw new Error('reader.canvasUnavailable')
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, clip.width, clip.height)
     // A canvas CSS filter affects only display. drawImage reads its original pixels.
     ctx.drawImage(source, pixels.x, pixels.y, pixels.width, pixels.height, 0, 0, clip.width, clip.height)
     const png = clip.toDataURL('image/png')
-    if (!png.startsWith('data:image/png;base64,')) throw new Error('截图尺寸超出浏览器容量，请缩小框选范围。')
+    if (!png.startsWith('data:image/png;base64,')) throw new Error('reader.captureTooLarge')
     return png
   } finally {
     clip.width = clip.height = 0

@@ -1,3 +1,5 @@
+import { readerError } from '../i18n/reader'
+import { useI18n, type MessageKey } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUp, ArrowUpRight, AtSign, BookOpen, ChartNoAxesColumn, ChevronDown, ClipboardList,
@@ -19,7 +21,7 @@ interface AssistantProps {
   onPage: (page: number) => void
   attachment: Attachment | null
   onAttach: (attachment: Attachment | null) => void
-  question: { prompt: string; key: number } | null
+  question: { prompt: MessageKey; key: number } | null
   onMessages: (messages: Message[]) => void
   activeTab: AssistantTab
   onTab: (tab: AssistantTab) => void
@@ -29,30 +31,32 @@ interface AssistantProps {
 }
 
 const starters = [
-  { text: '对比最强基线方法', Icon: GitCompareArrows },
-  { text: '拆解核心方法与数学直觉', Icon: Layers3 },
-  { text: '整理复现与实验清单', Icon: ClipboardList },
-  { text: '围绕本文规划延伸阅读路线', Icon: Route },
-]
+  { text: 'reader.baseline', Icon: GitCompareArrows },
+  { text: 'reader.method', Icon: Layers3 },
+  { text: 'reader.reproduce', Icon: ClipboardList },
+  { text: 'reader.readingList', Icon: Route },
+] as const
 
 function ContextPreview({ paper, quote, page, crop, onPage }: {
   paper: AssistantPaper; quote?: string | null; page?: number | null; crop?: string | null; onPage: (page: number) => void
 }) {
+  const { t } = useI18n()
   const image = crop && paper.crops.find(item => item.id === crop)
   return <>
     {quote && <blockquote className="as-quote">
-      <span><Quote size={12}/> 论文引文 {page && <button type="button" onClick={() => onPage(page)}>P.{page}</button>}</span>
+      <span><Quote size={12}/> {t('reader.quote')} {page && <button type="button" onClick={() => onPage(page)}>{t('reader.pageShort', { page })}</button>}</span>
       <p>{quote}</p>
     </blockquote>}
-    {image && <button type="button" className="as-crop" onClick={() => onPage(image.page)} title={`查看第 ${image.page} 页原图`}>
-      <img src={cropImage(paper.id, image.id)} alt={image.caption || '选中截图'}/>
-      <span>{image.caption || '论文截图'} · P.{image.page}</span>
+    {image && <button type="button" className="as-crop" onClick={() => onPage(image.page)} title={t('reader.viewOriginalPage', { page: image.page })}>
+      <img src={cropImage(paper.id, image.id)} alt={image.caption || t('reader.selectedCapture')}/>
+      <span>{image.caption || t('reader.paperCapture')} · {t('reader.pageShort', { page: image.page })}</span>
     </button>}
   </>
 }
 
 function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onAttach, question, onMessages,
   activeTab, onTab, pendingTranslation, onConsumeTranslation, onTranslations }: AssistantProps) {
+  const { locale, t } = useI18n()
   const [analysisSkill, setAnalysisSkill] = useSkillSelection('analysis')
   const [translationSkill, setTranslationSkill] = useSkillSelection('translation')
   const [draft, setDraft] = useState('')
@@ -73,7 +77,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
   const pinned = useRef(true)
   const active = useRef<AbortController | null>(null)
   const handledQuestion = useRef<number | null>(null)
-  const queuedQuestion = useRef<{ key: number; prompt: string; context: Attachment | null } | null>(null)
+  const queuedQuestion = useRef<{ key: number; prompt: MessageKey; context: Attachment | null } | null>(null)
   const latest = useRef({ attachment, onMessages, onAttach })
   useEffect(() => { latest.current = { attachment, onMessages, onAttach } }, [attachment, onMessages, onAttach])
   useEffect(() => () => { active.current?.abort(); active.current = null }, [])
@@ -106,7 +110,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
   const translating = activeTab === 'translate'
   const chatCount = paper.messages.filter(m => m.role === 'assistant').length
   const translationCount = paper.translations.length
-  const clearLabel = translating ? '清空翻译记录' : '清空分析对话'
+  const clearLabel = translating ? t('reader.clearTranslations') : t('reader.clearChat')
   const libraryTitle = (id: string) => library?.find(p => p.id === id)?.title || id
   const mentionFilter = mention ? draft.slice(mention.start + 1, mention.end).toLowerCase() : ''
   const choices = (library || []).filter(p =>
@@ -121,7 +125,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
     setHeaderMenu(null)
     setDraft(text)
     if (!selected) {
-      setNotice('请先在设置中配置服务商和深度问答模型。')
+      setNotice('reader.configureChatFirst')
       return
     }
     const controller = new AbortController()
@@ -139,7 +143,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
     let full = ''
     try {
       const result = await stream(paperPath(paper.id, '/chat'), {
-        message, ...context, attached_paper_ids: mounted, model_ref: selected, skill_id: analysisSkill || undefined,
+        message, ...context, output_lang: locale, attached_paper_ids: mounted, model_ref: selected, skill_id: analysisSkill || undefined,
       }, chunk => {
         if (controller.signal.aborted) return
         full += chunk
@@ -163,7 +167,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
       if (latest.current.attachment === context) latest.current.onAttach(null)
     } catch (reason) {
       if (active.current === controller) {
-        setNotice(controller.signal.aborted ? '已停止生成。可编辑问题后重新发送。' : errorMessage(reason))
+        setNotice(controller.signal.aborted ? 'reader.replyStopped' : errorMessage(reason))
       }
     } finally {
       if (active.current === controller) {
@@ -187,10 +191,10 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
     const timer = window.setTimeout(() => {
       handledQuestion.current = queued.key
       queuedQuestion.current = null
-      void send(queued.prompt, queued.context)
+      void send(t(queued.prompt), queued.context)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [question, attachment, busy, selected, mounted, analysisSkill])
+  }, [question, attachment, busy, selected, mounted, analysisSkill, locale, t])
 
   async function clear() {
     if (active.current) return
@@ -222,7 +226,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
 
   function modelSelector(tab: AssistantTab, label: string) {
     if (!settings?.providers.some(p => p.models.length)) {
-      return <button type="button" className="as-model-empty" onClick={onSettings}><Cpu size={13}/>配置模型</button>
+      return <button type="button" className="as-model-empty" onClick={onSettings}><Cpu size={13}/>{t('reader.configureModel')}</button>
     }
     const isTranslation = tab === 'translate'
     const override = isTranslation ? translationOverride : validOverride(chatModel)
@@ -236,17 +240,17 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
           const [provider_id, model] = JSON.parse(event.target.value) as [string, string]
           setOverride({ provider_id, model })
         }}>
-        <option value="">{defaultModel ? `默认 · ${defaultModel.model}` : '选择模型'}</option>
+        <option value="">{defaultModel ? t('reader.defaultModel', { model: defaultModel.model }) : t('reader.chooseModel')}</option>
         {settings.providers.map(p => <optgroup label={p.name} key={p.id}>{p.models.map(model =>
           <option value={JSON.stringify([p.id, model])} key={model}>{model}</option>)}</optgroup>)}
-        <option value="settings">模型设置…</option>
+        <option value="settings">{t('reader.modelSettingsMenu')}</option>
       </select><ChevronDown size={12}/>
     </label>
   }
 
   function renderUser(message: Message) {
     return <article key={message.id} className="as-message as-user">
-      <div className="as-message-byline">你</div>
+      <div className="as-message-byline">{t('reader.you')}</div>
       <div className="as-user-bubble">
         <ContextPreview paper={paper} quote={message.quote_text} page={message.quote_page} crop={message.crop_id} onPage={onPage}/>
         {!!message.attached_paper_ids?.length && <div className="as-context-tags">{message.attached_paper_ids.map(id =>
@@ -256,33 +260,33 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
     </article>
   }
 
-  return <section className="assistant-pane" aria-label="论文助手">
+  return <section className="assistant-pane" aria-label={t('reader.assistant')}>
     <header className="as-header">
-      <div className="segment as-tabs" role="group" aria-label="助手会话">
-        <button type="button" aria-pressed={!translating} onClick={() => onTab('chat')}>分析{chatCount > 0 && <small>{chatCount}</small>}</button>
-        <button type="button" aria-pressed={translating} onClick={() => onTab('translate')}>翻译{translationCount > 0 && <small>{translationCount}</small>}</button>
+      <div className="segment as-tabs" role="group" aria-label={t('reader.sessions')}>
+        <button type="button" aria-pressed={!translating} onClick={() => onTab('chat')}>{t('reader.analysis')}{chatCount > 0 && <small>{chatCount}</small>}</button>
+        <button type="button" aria-pressed={translating} onClick={() => onTab('translate')}>{t('reader.translation')}{translationCount > 0 && <small>{translationCount}</small>}</button>
       </div>
       {translating
         ? <SkillSelector role="translation" value={translationSkill} onChange={setTranslationSkill} disabled={translation.busy}/>
         : <SkillSelector role="analysis" value={analysisSkill} onChange={setAnalysisSkill} disabled={busy}/>}
       <div className="as-header-actions">
-        <button type="button" className="icon-btn" title="Session 统计" aria-label="Session 统计" aria-expanded={headerMenu === 'stats'}
+        <button type="button" className="icon-btn" title={t('reader.stats')} aria-label={t('reader.stats')} aria-expanded={headerMenu === 'stats'}
           onClick={() => setHeaderMenu(headerMenu === 'stats' ? null : 'stats')}><ChartNoAxesColumn size={16}/></button>
         <button type="button" className="icon-btn" title={clearLabel} aria-label={clearLabel} disabled={sessionBusy || !(translating ? translationCount : paper.messages.length)}
           aria-expanded={headerMenu === 'clear'} onClick={() => setHeaderMenu(headerMenu === 'clear' ? null : 'clear')}><Trash2 size={15}/></button>
       </div>
       {headerMenu && <div className="as-menu">
-        {headerMenu === 'stats' ? <><h3>Session 统计</h3><dl>
-          {translating ? <div><dt>已保存译文</dt><dd>{translationCount} 条</dd></div> : <div><dt>已完成问答</dt><dd>{chatCount} 轮</dd></div>}
-          <div><dt>论文高亮</dt><dd>{paper.highlights.length} 条</dd></div>
-          <div><dt>已存截图</dt><dd>{paper.crops.length} 张</dd></div>
-        </dl><button type="button" className="btn" onClick={() => setHeaderMenu(null)}>关闭</button></> : <>
-          <h3>{clearLabel}？</h3><p>{translating ? '本篇论文已保存的译文将被删除。' : '本篇论文已保存的问答将被删除。'}</p>
-          <div><button type="button" className="btn" disabled={sessionBusy} onClick={() => setHeaderMenu(null)}>取消</button>{' '}
+        {headerMenu === 'stats' ? <><h3>{t('reader.stats')}</h3><dl>
+          {translating ? <div><dt>{t('reader.savedTranslations')}</dt><dd>{t('reader.entryCount', { count: translationCount })}</dd></div> : <div><dt>{t('reader.finishedTurns')}</dt><dd>{t('reader.turnCount', { count: chatCount })}</dd></div>}
+          <div><dt>{t('reader.highlights')}</dt><dd>{t('reader.entryCount', { count: paper.highlights.length })}</dd></div>
+          <div><dt>{t('reader.captures')}</dt><dd>{t('reader.captureCount', { count: paper.crops.length })}</dd></div>
+        </dl><button type="button" className="btn" onClick={() => setHeaderMenu(null)}>{t('reader.close')}</button></> : <>
+          <h3>{t('reader.confirmClear', { label: clearLabel })}</h3><p>{translating ? t('reader.deleteTranslationsWarning') : t('reader.deleteChatWarning')}</p>
+          <div><button type="button" className="btn" disabled={sessionBusy} onClick={() => setHeaderMenu(null)}>{t('reader.cancel')}</button>{' '}
             <button type="button" className="btn primary" disabled={sessionBusy} onClick={() => {
               if (translating) { setHeaderMenu(null); void translation.remove() }
               else void clear()
-            }}>确认清空</button></div>
+            }}>{t('reader.clear')}</button></div>
         </>}
       </div>}
     </header>
@@ -292,40 +296,40 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
     }}>
       {!paper.messages.length && !pending ? <div className="as-welcome">
         <div className="as-glyph"><BookOpen size={27} strokeWidth={1.35}/></div>
-        <h3>理解、质疑，或在这篇论文的基础上探索</h3>
+        <h3>{t('reader.welcome')}</h3>
         <div className="as-starters">{starters.map(({ text, Icon }) =>
-          <button type="button" key={text} disabled={!ready} onClick={() => void send(text, attachment)}>
-            <span><Icon size={17} strokeWidth={1.55}/><ArrowUpRight size={13}/></span>{text}
+          <button type="button" key={text} disabled={!ready} onClick={() => void send(t(text), attachment)}>
+            <span><Icon size={17} strokeWidth={1.55}/><ArrowUpRight size={13}/></span>{t(text)}
           </button>)}</div>
       </div> : <div className="as-thread">
         {paper.messages.map(m => m.role === 'user' ? renderUser(m) : <article key={m.id} className="as-message">
-          <div className="as-message-byline"><Sparkles size={13}/>助手</div><Markdown onPage={onPage}>{m.content}</Markdown>
+          <div className="as-message-byline"><Sparkles size={13}/>{t('reader.assistantByline')}</div><Markdown onPage={onPage}>{m.content}</Markdown>
         </article>)}
-        {pending && <>{renderUser(pending)}<article className="as-message" aria-busy="true"><div className="as-message-byline"><Sparkles size={13}/>助手</div>
-          {answer ? <Markdown onPage={onPage}>{answer}</Markdown> : <p className="as-thinking" role="status">正在思考…</p>}
+        {pending && <>{renderUser(pending)}<article className="as-message" aria-busy="true"><div className="as-message-byline"><Sparkles size={13}/>{t('reader.assistantByline')}</div>
+          {answer ? <Markdown onPage={onPage}>{answer}</Markdown> : <p className="as-thinking" role="status">{t('reader.thinking')}</p>}
         </article></>}
       </div>}
     </div>
     <div className="as-footer" hidden={translating}>
-      {notice && <div className="notice as-error" role="status"><span>{notice}</span>
-        <button type="button" className="as-text-action" onClick={onSettings}>设置</button>
-        <button type="button" className="icon-btn" aria-label="关闭提示" onClick={() => setNotice('')}><X size={13}/></button>
+      {notice && <div className="notice as-error" role="status"><span>{readerError(notice, locale)}</span>
+        <button type="button" className="as-text-action" onClick={onSettings}>{t('reader.settings')}</button>
+        <button type="button" className="icon-btn" aria-label={t('reader.dismiss')} onClick={() => setNotice('')}><X size={13}/></button>
       </div>}
       <div className="as-composer">
-        {mention && <div className="as-picker" aria-label="可引用论文">
-          <h3>引用已读论文</h3>
-          {libraryError ? <p>{libraryError} <button className="as-text-action" onClick={() => setLibraryAttempt(n => n + 1)}>重试</button></p>
-            : !library ? <p>正在读取阅读足迹…</p> : !choices.length ? <p>没有匹配的其他论文。</p> :
+        {mention && <div className="as-picker" aria-label={t('reader.availablePapers')}>
+          <h3>{t('reader.citeReadPaper')}</h3>
+          {libraryError ? <p>{readerError(libraryError, locale)} <button className="as-text-action" onClick={() => setLibraryAttempt(n => n + 1)}>{t('reader.retry')}</button></p>
+            : !library ? <p>{t('reader.loadingHistory')}</p> : !choices.length ? <p>{t('reader.noMatches')}</p> :
               choices.map(p => <button type="button" key={p.id} onClick={() => choosePaper(p)}><BookOpen size={14}/><span>{p.title}</span></button>)}
         </div>}
         {attachment && !pending && <div className="as-staged">
           <ContextPreview paper={paper} quote={attachment.quote_text} page={attachment.quote_page} crop={attachment.crop_id} onPage={onPage}/>
-          <button className="icon-btn" type="button" aria-label="移除附件" onClick={() => onAttach(null)}><X size={14}/></button>
+          <button className="icon-btn" type="button" aria-label={t('reader.removeAttachment')} onClick={() => onAttach(null)}><X size={14}/></button>
         </div>}
         {!!mounted.length && <div className="as-context-tags">{mounted.map(id =>
           <button type="button" disabled={busy} key={id} onClick={() => setMounted(ids => ids.filter(v => v !== id))}
-            title={`移除 ${libraryTitle(id)}`}>@ <span>{libraryTitle(id)}</span><X size={12}/></button>)}</div>}
-        <textarea ref={field} rows={2} disabled={busy} aria-label="向论文提问" value={pending ? '' : draft} placeholder="向这篇论文提问，或 @ 引用其他论文…"
+            title={t('reader.removePaper', { title: libraryTitle(id) })}>@ <span>{libraryTitle(id)}</span><X size={12}/></button>)}</div>}
+        <textarea ref={field} rows={2} disabled={busy} aria-label={t('reader.question')} value={pending ? '' : draft} placeholder={t('reader.questionHint')}
           onChange={event => {
             const value = event.target.value
             const end = event.target.selectionStart
@@ -343,7 +347,7 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
             }
           }}/>
         <div className="as-composer-tools">
-          <button type="button" className="icon-btn" title="引用已读论文" aria-label="引用已读论文" aria-expanded={!!mention} disabled={busy || mounted.length >= 32}
+          <button type="button" className="icon-btn" title={t('reader.citeReadPaper')} aria-label={t('reader.citeReadPaper')} aria-expanded={!!mention} disabled={busy || mounted.length >= 32}
             onClick={() => {
               if (mention) { setMention(null); return }
               const start = field.current?.selectionStart ?? draft.length
@@ -352,14 +356,14 @@ function Assistant({ paper, ready, settings, onSettings, onPage, attachment, onA
               setMention({ start, end: start + 1 })
               requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(start + 1, start + 1) })
             }}><AtSign size={16}/></button>
-          {modelSelector('chat', '选择发送模型')}
-          {pending ? <button type="button" className="as-send" aria-label="停止生成" title="停止生成" onClick={() => active.current?.abort()}><Square size={14} fill="currentColor"/></button>
-            : <button type="button" className="as-send" aria-label="发送问题" title="发送问题" disabled={!ready || !draft.trim() || busy} onClick={() => void send(draft, attachment)}><ArrowUp size={19}/></button>}
+          {modelSelector('chat', t('reader.sendingModel'))}
+          {pending ? <button type="button" className="as-send" aria-label={t('reader.stopGenerating')} title={t('reader.stopGenerating')} onClick={() => active.current?.abort()}><Square size={14} fill="currentColor"/></button>
+            : <button type="button" className="as-send" aria-label={t('reader.sendQuestion')} title={t('reader.sendQuestion')} disabled={!ready || !draft.trim() || busy} onClick={() => void send(draft, attachment)}><ArrowUp size={19}/></button>}
         </div>
       </div>
     </div>
     <TranslationSession visible={translating} ready={ready} paperId={paper.id} items={paper.translations} session={translation}
-      model={(translationOverride ?? settings?.translation_model)?.model} picker={modelSelector('translate', '选择翻译模型')}
+      model={(translationOverride ?? settings?.translation_model)?.model} picker={modelSelector('translate', t('reader.translationModel'))}
       onPage={onPage} onAsk={context => { onAttach(context); onTab('chat') }} onSettings={onSettings}/>
   </section>
 }

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="frontend/public/favicon.svg" alt="OpenXiv Logo" width="56" height="56" />
+
 # OpenXiv.
 
 **A local-first, BYOK academic paper discovery, reading, translation, and synthesis workbench inspired by alphaXiv.**

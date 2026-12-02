@@ -20,6 +20,10 @@ export interface Folder {
   is_system: boolean;
   created_at: string;
 }
+export function folderDisplayName(folder: Folder, readLater: string) {
+  return folder.id === READ_LATER ? readLater : folder.name;
+}
+
 function folderTree(folders: Folder[]) {
   const children = new Map<string | null, Folder[]>();
   for (const folder of folders) {

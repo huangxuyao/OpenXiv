@@ -1,8 +1,10 @@
 ---
 name: group-meeting-pptx
 label: 组会 PPT 提纲
+label_en: Lab meeting slides
 role: archive
 description: 将阅读记录整理为带图表提示和讲稿备注的组会幻灯片提纲。
+description_en: Turn reading notes into a slide outline with figure suggestions and speaker notes.
 default: false
 ---
 

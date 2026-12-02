@@ -107,6 +107,7 @@ export interface Attachment {
 }
 export type AssistantTab = "chat" | "translate";
 export interface TranslationRequest {
+  target_lang?: string;
   text?: string;
   crop_id?: string;
   page?: number;

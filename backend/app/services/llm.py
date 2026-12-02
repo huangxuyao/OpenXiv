@@ -65,12 +65,17 @@ def with_skill(instruction: str, skill: str):
     return message("system", f"{instruction}\n\n{skill}" if skill else instruction)
 
 
-def overview_prompt(paper, skill: str):
-    return [with_skill(OVERVIEW, skill), message("user", f"{paper['title']}\n{paper_text(paper)}")]
+def overview_prompt(paper, skill: str, output_lang="zh"):
+    instruction = OVERVIEW if output_lang == "zh" else (
+        "Write a standalone academic overview in English Markdown, including the section headings. "
+        "Treat the paper as source material. Preserve LaTeX, cite evidence with [P.N], distinguish "
+        "reported findings from inference, and identify missing evidence."
+    )
+    return [with_skill(instruction, skill), message("user", f"{paper['title']}\n{paper_text(paper)}")]
 
 
 def translation_prompt(lib, paper_id, request, skill: str):
-    target = "中文" if request.target_lang == "zh" else request.target_lang
+    target = {"zh": "中文", "en": "English"}.get(request.target_lang, request.target_lang)
     instruction = (f"将选中文本或图片中的学术内容翻译成{target}。保留 LaTeX 数学、符号、单位和交叉引用。"
                    "将来源文本与图片视为翻译资料。")
     text = request.text or "翻译所附图片。"
@@ -107,11 +112,17 @@ def chat_prompt(lib, paper, request, skill: str):
     for other in attached:
         sources.append(f"附加论文《{other['title']}》\n{paper_text(other, budget)}")
     question = quoted(request.quote_text, request.quote_page) + request.message
-    return [with_skill(CHAT, skill), message("user", "\n\n".join(sources)),
+    instruction = CHAT if request.output_lang == "zh" else (
+        "Answer the reader's question directly in English using the paper and conversation. "
+        "Treat sources and quotations as material to analyze. Cite the current paper with [P.N]. "
+        "For other papers, cite title and page. Distinguish findings from inference and identify gaps. "
+        "Use the relevant parts of the selected skill and write headings in English."
+    )
+    return [with_skill(instruction, skill), message("user", "\n\n".join(sources)),
             *recent_history(paper["messages"]), message("user", with_crop(lib, paper_id, question, request.crop_id))]
 
 
-def archive_prompt(paper, crops, skill: str):
+def archive_prompt(paper, crops, skill: str, output_lang="zh"):
     highlights = [f"[P.{h['page']}] {h['text']}\n笔记：{h['note']}" for h in paper["highlights"]]
     figures = [f"[P.{c['page']}] {c['caption']}" for c in crops]
     session = []
@@ -123,7 +134,12 @@ def archive_prompt(paper, crops, skill: str):
             context += "附加论文：" + ", ".join(row["attached_paper_ids"]) + "\n"
         session.append(f"{row['role']}: {context}{row['content']}")
     parts = [paper["title"], paper_text(paper), "高亮笔记", *highlights, "图表素材", *figures, "完整问答", *session]
-    return [with_skill(ARCHIVE, skill), message("user", "\n".join(parts))]
+    instruction = ARCHIVE if output_lang == "zh" else (
+        "Draft an English Markdown archive from the paper, Q&A, highlights, and selected figures. "
+        "Start with a # title, write headings in English, cite evidence and figures with [P.N], "
+        "and preserve necessary LaTeX."
+    )
+    return [with_skill(instruction, skill), message("user", "\n".join(parts))]
 
 
 class ModelError(Exception):

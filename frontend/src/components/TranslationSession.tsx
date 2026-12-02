@@ -1,3 +1,5 @@
+import { readerError } from '../i18n/reader'
+import { useI18n } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, Copy, Cpu, Languages, MessageSquareQuote, Square, Trash2, X } from 'lucide-react'
 import { cropImage, errorMessage, paperPath, request, stream } from '../api/client'
@@ -9,6 +11,7 @@ type Trigger = TranslationRequest & { key: number }
 
 export function useTranslationSession(paperId: string, override: ModelRef | null, skill: string, onUpdate: UpdateItems,
   trigger: Trigger | null, onConsume: (key: number) => void) {
+  const { locale } = useI18n()
   const [live, setLive] = useState<TranslationRequest | null>(null)
   const [output, setOutput] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -24,12 +27,12 @@ export function useTranslationSession(paperId: string, override: ModelRef | null
     setError('')
     try {
       // Leaving the default unbound lets the server choose a vision model for crops.
-      const done = await stream(paperPath(paperId, '/translate'), { ...source, model_ref: override, skill_id: skill || undefined }, delta => {
+      const done = await stream(paperPath(paperId, '/translate'), { ...source, target_lang: source.target_lang ?? locale, model_ref: override, skill_id: skill || undefined }, delta => {
         if (!controller.signal.aborted) setOutput(text => text + delta)
       }, controller.signal)
       if (active.current !== controller) return false
       const saved = done.translation
-      if (!saved) throw new Error('未收到已保存的译文。')
+      if (!saved) throw new Error('reader.translationMissing')
       onUpdate(items => [...items, saved])
       return true
     } catch (reason) {
@@ -42,7 +45,7 @@ export function useTranslationSession(paperId: string, override: ModelRef | null
         setOutput('')
       }
     }
-  }, [paperId, override, skill, onUpdate])
+  }, [paperId, override, skill, onUpdate, locale])
 
   useEffect(() => {
     if (!trigger || live || deleting) return
@@ -80,18 +83,19 @@ export function useTranslationSession(paperId: string, override: ModelRef | null
 function Source({ paperId, source, onPage }: {
   paperId: string; source: TranslationRequest; onPage: (page: number) => void
 }) {
+  const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const text = source.text || ''
   const long = text.length > 240 || text.split('\n').length > 4
-  const image = source.crop_id && <img src={cropImage(paperId, source.crop_id)} alt="论文原文截图" loading="lazy"/>
+  const image = source.crop_id && <img src={cropImage(paperId, source.crop_id)} alt={t('reader.sourceImage')} loading="lazy"/>
   return <>
     {text && <blockquote className="tr-source">
       <p className={long && !expanded ? 'tr-clamped' : undefined}>{text}</p>
       {long && <button type="button" className="as-text-action" aria-expanded={expanded}
-        onClick={() => setExpanded(value => !value)}>{expanded ? '收起原文' : '展开原文'}</button>}
+        onClick={() => setExpanded(value => !value)}>{expanded ? t('reader.collapseSource') : t('reader.expandSource')}</button>}
     </blockquote>}
     {image && (source.page
-      ? <button type="button" className="tr-image" title={`查看第 ${source.page} 页原图`} onClick={() => onPage(source.page!)}>{image}</button>
+      ? <button type="button" className="tr-image" title={t('reader.viewOriginalPage', { page: source.page })} onClick={() => onPage(source.page!)}>{image}</button>
       : <div className="tr-image">{image}</div>)}
   </>
 }
@@ -102,6 +106,7 @@ type CardProps = {
 }
 
 function TranslationCard({ item, busy, onPage, onAsk, onDelete, onError }: CardProps) {
+  const { t } = useI18n()
   const { page, crop_id, source_text } = item
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -113,18 +118,18 @@ function TranslationCard({ item, busy, onPage, onAsk, onDelete, onError }: CardP
     try {
       await navigator.clipboard.writeText(item.translated_text)
       setCopied(true)
-    } catch { onError('复制失败，请选择译文后手动复制。') }
+    } catch { onError('reader.copyFailed') }
   }
   return <article className="tr-card">
     <header className="tr-card-head">
-      {page && <button type="button" className="paper-citation" title={`查看第 ${page} 页`} onClick={() => onPage(page)}>P.{page}</button>}
+      {page && <button type="button" className="paper-citation" title={t('reader.viewPage', { page })} onClick={() => onPage(page)}>{t('reader.pageShort', { page })}</button>}
       <span className="tr-model" title={item.model}>{item.model}</span>
       <div className="tr-actions">
-        <button type="button" className="icon-btn" title="转入分析追问" aria-label="转入分析追问" disabled={!source_text && !crop_id}
+        <button type="button" className="icon-btn" title={t('reader.askFollowup')} aria-label={t('reader.askFollowup')} disabled={!source_text && !crop_id}
           onClick={() => onAsk({ quote_text: source_text || undefined, quote_page: page ?? undefined, crop_id: crop_id ?? undefined })}><MessageSquareQuote size={15}/></button>
-        <button type="button" className="icon-btn" title={copied ? '已复制' : '复制译文'} aria-label={copied ? '已复制' : '复制译文'} onClick={() => void copy()}>
+        <button type="button" className="icon-btn" title={copied ? t('reader.copied') : t('reader.copyTranslation')} aria-label={copied ? t('reader.copied') : t('reader.copyTranslation')} onClick={() => void copy()}>
           {copied ? <Check size={15}/> : <Copy size={15}/>}</button>
-        <button type="button" className="icon-btn" title="删除译文" aria-label="删除译文" disabled={busy} onClick={() => onDelete(item.id)}><Trash2 size={15}/></button>
+        <button type="button" className="icon-btn" title={t('reader.deleteTranslation')} aria-label={t('reader.deleteTranslation')} disabled={busy} onClick={() => onDelete(item.id)}><Trash2 size={15}/></button>
       </div>
     </header>
     <Source paperId={item.paper_id} source={{ text: source_text, crop_id: crop_id ?? undefined, page: page ?? undefined }} onPage={onPage}/>
@@ -139,6 +144,7 @@ interface SessionProps {
 }
 
 export function TranslationSession({ paperId, items, visible, ready, model, picker, session, onPage, onAsk, onSettings }: SessionProps) {
+  const { locale, t } = useI18n()
   const [draft, setDraft] = useState('')
   const transcript = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -158,16 +164,16 @@ export function TranslationSession({ paperId, items, visible, ready, model, pick
     }}>
       {!items.length && !live ? <div className="as-welcome tr-welcome">
         <div className="as-glyph"><Languages size={25} strokeWidth={1.4}/></div>
-        <p>划词或框选左侧论文中的段落、公式或图表，译文会按顺序持续保存在这里，方便与原文对照阅读。</p>
+        <p>{t('reader.translationHint')}</p>
         {model && <span className="tr-model"><Cpu size={12}/>{model}</span>}
       </div> : <div className="as-thread tr-thread">
         {items.map(item => <TranslationCard key={item.id} item={item} busy={busy} onPage={onPage} onAsk={onAsk}
           onDelete={id => void session.remove(id)} onError={session.setError}/>)}
         {live && <article className="tr-card" aria-busy="true">
           <header className="tr-card-head">
-            {live.page && <button type="button" className="paper-citation" onClick={() => onPage(live.page!)}>P.{live.page}</button>}
-            <span className="as-thinking" role="status">正在翻译…</span>
-            <button type="button" className="icon-btn tr-stop" title="停止翻译" aria-label="停止翻译" onClick={session.stop}><Square size={13}/></button>
+            {live.page && <button type="button" className="paper-citation" onClick={() => onPage(live.page!)}>{t('reader.pageShort', { page: live.page })}</button>}
+            <span className="as-thinking" role="status">{t('reader.translating')}</span>
+            <button type="button" className="icon-btn tr-stop" title={t('reader.stopTranslation')} aria-label={t('reader.stopTranslation')} onClick={session.stop}><Square size={13}/></button>
           </header>
           <Source paperId={paperId} source={live} onPage={onPage}/>
           {output && <Markdown onPage={onPage}>{output}</Markdown>}
@@ -175,12 +181,12 @@ export function TranslationSession({ paperId, items, visible, ready, model, pick
       </div>}
     </div>
     <div className="as-footer">
-      {error && <div className="notice as-error" role="alert"><span>{error}</span>
-        <button type="button" className="as-text-action" onClick={onSettings}>设置</button>
-        <button type="button" className="icon-btn" aria-label="关闭提示" onClick={() => session.setError('')}><X size={13}/></button>
+      {error && <div className="notice as-error" role="alert"><span>{readerError(error, locale)}</span>
+        <button type="button" className="as-text-action" onClick={onSettings}>{t('reader.settings')}</button>
+        <button type="button" className="icon-btn" aria-label={t('reader.dismiss')} onClick={() => session.setError('')}><X size={13}/></button>
       </div>}
       <div className="as-composer">
-        <textarea rows={2} aria-label="待翻译原文" placeholder="输入或粘贴待翻译的原文…" disabled={busy} value={draft}
+        <textarea rows={2} aria-label={t('reader.sourceText')} placeholder={t('reader.sourceTextHint')} disabled={busy} value={draft}
           onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
               event.preventDefault()
@@ -188,8 +194,8 @@ export function TranslationSession({ paperId, items, visible, ready, model, pick
             }
           }}/>
         <div className="as-composer-tools">{picker}
-          {live ? <button type="button" className="as-send" aria-label="停止翻译" title="停止翻译" onClick={session.stop}><Square size={14} fill="currentColor"/></button>
-            : <button type="button" className="as-send" aria-label="发送翻译" title="发送翻译" disabled={!ready || busy || !draft.trim()}
+          {live ? <button type="button" className="as-send" aria-label={t('reader.stopTranslation')} title={t('reader.stopTranslation')} onClick={session.stop}><Square size={14} fill="currentColor"/></button>
+            : <button type="button" className="as-send" aria-label={t('reader.sendTranslation')} title={t('reader.sendTranslation')} disabled={!ready || busy || !draft.trim()}
                 onClick={() => void sendDraft()}><ArrowUp size={19}/></button>}
         </div>
       </div>

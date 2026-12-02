@@ -17,7 +17,7 @@ async def draft(paper_id: str, request: Request, body: ArchiveDraft = ArchiveDra
     skill = state.settings.resolve_skill("archive", body.skill_id)
     provider, model = state.settings.resolve("archive_model", body.model_ref)
     crops = feishu.selected_crops(paper, body.include_crop_ids)
-    markdown = await llm.collect(provider, model, llm.archive_prompt(paper, crops, skill))
+    markdown = await llm.collect(provider, model, llm.archive_prompt(paper, crops, skill, body.output_lang))
     heading = next((line[2:].strip() for line in markdown.splitlines() if line.startswith("# ")), "")
     return {"title": heading or paper["title"], "markdown": markdown}
 

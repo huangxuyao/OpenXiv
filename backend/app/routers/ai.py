@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Request
 
-from ..schemas import Chat, ModelChoice, Translation
+from ..schemas import Chat, GenerationChoice, Translation
 from ..services import llm
 
 router = APIRouter(prefix="/papers/{paper_id}")
 
 
 @router.post("/overview/generate")
-async def overview(paper_id: str, request: Request, body: ModelChoice = ModelChoice()):
+async def overview(paper_id: str, request: Request, body: GenerationChoice = GenerationChoice()):
     state = request.app.state
     paper = state.library.get(paper_id)
     skill = state.settings.resolve_skill("analysis", body.skill_id)
@@ -17,7 +17,7 @@ async def overview(paper_id: str, request: Request, body: ModelChoice = ModelCho
         state.library.save_overview(paper_id, text)
         return {"overview": text}
 
-    return llm.stream_response(provider, model, llm.overview_prompt(paper, skill), save)
+    return llm.stream_response(provider, model, llm.overview_prompt(paper, skill, body.output_lang), save)
 
 
 @router.post("/translate")

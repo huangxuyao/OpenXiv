@@ -22,8 +22,10 @@ class SkillInfo(BaseModel):
     id: Identifier
     name: Text
     label: Text
+    label_en: Text
     role: SkillRole
     description: Text
+    description_en: Text
     is_default: StrictBool = False
     source: SkillSource
 
@@ -44,6 +46,8 @@ def parse_skill(skill_id: str, source: SkillSource, text: str) -> Skill:
     instruction = "\n".join(lines[end + 1:]).strip()
     if not isinstance(metadata, dict) or not instruction:
         raise ValueError("Expected skill metadata and instructions")
+    for field in ("label", "description"):
+        metadata.setdefault(f"{field}_en", metadata.get(field))
     info = SkillInfo.model_validate({**metadata, "id": skill_id, "source": source,
                                      "is_default": metadata.get("default", False)})
     return Skill(info, instruction)

@@ -1,3 +1,6 @@
+import type { libraryMessages } from "../i18n/library";
+import { localizeError } from "../i18n/errors";
+import { useI18n } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpFromLine, ChevronLeft, ChevronRight, CloudOff, FileSearch, LoaderCircle, RefreshCw, Search, X } from "lucide-react";
 import { loadCached, useCachedQuery } from "../api/cache";
@@ -8,17 +11,17 @@ import { collectable } from "../api/collections";
 import PaperCard from "../components/PaperCard";
 
 export type Tab = "alpha" | "hf";
-const tabs: [Tab, string][] = [["alpha", "alphaXiv 热门"], ["hf", "HF Daily Papers"]];
-const sorts = ["Hot", "Likes", "Views"];
-const intervals = ["7 Days", "30 Days", "All time"];
-const searchSorts: Record<string, string> = { "相关度": "relevance", "引用最多": "citations", "最新发表": "recent" };
-const eras: Record<string, Record<string, string>> = {
-  "全部年份": {}, "近两年 (2025+)": { year_from: "2025" },
-  "2020–2024": { year_from: "2020", year_to: "2024" }, "经典 (<2020)": { year_to: "2019" },
+const tabs = [["alpha", "library.alphaTab"], ["hf", "library.hfTab"]] as const;
+const sorts = { Hot: "library.hot", Likes: "library.likes", Views: "library.viewCount" } as const;
+const intervals = { "7 Days": "library.lastWeek", "30 Days": "library.lastMonth", "All time": "library.allTime" } as const;
+const searchSorts = { relevance: "library.relevance", citations: "library.mostCited", recent: "library.newest" } as const;
+const eras = { all: "library.allYears", recent: "library.since2025", middle: "library.years2020", classics: "library.classics" } as const;
+const yearRanges: Record<string, Record<string, string>> = {
+  all: {}, recent: { year_from: "2025" }, middle: { year_from: "2020", year_to: "2024" }, classics: { year_to: "2019" },
 };
 
 const homeFilters = {
-  input: "", sort: "Hot", interval: "7 Days", page: 0, searchSort: "相关度", era: "全部年份",
+  input: "", sort: "Hot", interval: "7 Days", page: 0, searchSort: "relevance", era: "all",
   hf: { period: "day", sort: "upvotes", day: "" } as HfFilter,
 };
 
@@ -45,13 +48,15 @@ interface Props {
   onDrop: (file: File) => void;
 }
 
-function Pills({ options, value, label, select }: { options: string[]; value: string; label: string; select: (s: string) => void }) {
+function Pills({ options, value, label, select }: { options: Record<string, keyof typeof libraryMessages>; value: string; label: string; select: (s: string) => void }) {
+  const { t } = useI18n();
   return <div className="feed-pills" role="group" aria-label={label}>
-    {options.map(option => <button key={option} aria-pressed={value === option} onClick={() => select(option)}>{option}</button>)}
+    {Object.entries(options).map(([option, message]) => <button key={option} aria-pressed={value === option} onClick={() => select(option)}>{t(message)}</button>)}
   </div>;
 }
 
 export default function HomePage({ tab, busy, onTab, onIngest, onOpen, onUpload, onDrop }: Props) {
+  const { t, locale } = useI18n();
   const [input, setInput] = useState(homeFilters.input);
   const [sort, setSort] = useState(homeFilters.sort);
   const [hf, setHf] = useState(homeFilters.hf);
@@ -85,7 +90,7 @@ export default function HomePage({ tab, busy, onTab, onIngest, onOpen, onUpload,
   }, [input, sort, hf, interval, page, searchSort, era]);
 
   const hfKey = "/api/discover/hf?" + hfParams;
-  const key = query ? "/api/discover/search?" + new URLSearchParams({ q: query, sort: searchSorts[searchSort], ...eras[era], page: String(page), page_size: "20" })
+  const key = query ? "/api/discover/search?" + new URLSearchParams({ q: query, sort: searchSort, ...yearRanges[era], page: String(page), page_size: "20" })
     : alpha ? "/api/discover/alphaxiv?" + new URLSearchParams({ sort, interval, page: String(page), page_size: "20" }) : hfKey;
   const { data: feed, error, retry } = useCachedQuery<Feed>(key, query && debounceSearch ? 300 : 0);
   const loading = !feed && !error;
@@ -116,7 +121,7 @@ export default function HomePage({ tab, busy, onTab, onIngest, onOpen, onUpload,
   return <main className="home">
     <header className="home-header">
       <h1>OpenXiv<span className="title-period">.</span></h1>
-      <p>论文探索与精读工作台</p>
+      <p>{t("library.tagline")}</p>
     </header>
     <form className={`omnibar ${dragging ? "is-dragging" : ""}`}
       onSubmit={e => { e.preventDefault(); if (arxiv && !busy) void onIngest(value);
@@ -126,44 +131,44 @@ export default function HomePage({ tab, busy, onTab, onIngest, onOpen, onUpload,
       onDragLeave={e => { e.preventDefault(); if (--dragDepth.current <= 0) setDragging(false); }}
       onDrop={e => { e.preventDefault(); dragDepth.current = 0; setDragging(false); const file = e.dataTransfer.files[0]; if (file && !busy) onDrop(file); }}>
       {busy ? <LoaderCircle className="spin omni-icon" /> : <Search className="omni-icon" />}
-      <input ref={inputRef} type="text" aria-label="搜索论文或输入 arXiv 地址" value={input}
-        placeholder={dragging ? "松开以上传 PDF" : "搜索论文、粘贴 arXiv 链接或 ID，或拖入 PDF"}
+      <input ref={inputRef} type="text" aria-label={t("library.searchPapers")} value={input}
+        placeholder={dragging ? t("library.dropPdf") : t("library.searchPlaceholder")}
         onChange={e => updateInput(e.target.value)} onPaste={e => {
           const pasted = e.clipboardData.getData("text").trim();
           if (normalizeArxiv(pasted)) { e.preventDefault(); setInput(pasted); if (!busy) void onIngest(pasted); }
         }} />
-      {input && <button type="button" className="icon-btn" aria-label="清除搜索" onClick={() => { updateInput(""); inputRef.current?.focus(); }}><X /></button>}
-      {arxiv && <button className="icon-btn" disabled={!!busy} type="submit" title="打开精读" aria-label="打开精读"><ArrowRight /></button>}
-      <button className="upload-action" type="button" disabled={!!busy} onClick={onUpload}><ArrowUpFromLine />上传 PDF</button>
+      {input && <button type="button" className="icon-btn" aria-label={t("library.clearSearch")} onClick={() => { updateInput(""); inputRef.current?.focus(); }}><X /></button>}
+      {arxiv && <button className="icon-btn" disabled={!!busy} type="submit" title={t("library.openReader")} aria-label={t("library.openReader")}><ArrowRight /></button>}
+      <button className="upload-action" type="button" disabled={!!busy} onClick={onUpload}><ArrowUpFromLine />{t("library.upload")}</button>
     </form>
     <div className="feed-navigation">
-      <div className="tabs" aria-label="论文来源">{tabs.map(([id, label]) =>
-        <button key={id} aria-pressed={tab === id && !query} onClick={() => changeTab(id)}>{label}</button>)}</div>
+      <div className="tabs" aria-label={t("library.sources")}>{tabs.map(([id, label]) =>
+        <button key={id} aria-pressed={tab === id && !query} onClick={() => changeTab(id)}>{t(label)}</button>)}</div>
       {query && <div className="feed-filters">
-        <Pills label="搜索排序" options={Object.keys(searchSorts)} value={searchSort} select={s => { setDebounceSearch(false); setSearchSort(s); setPage(0); }} />
-        <Pills label="发表年份" options={Object.keys(eras)} value={era} select={s => { setDebounceSearch(false); setEra(s); setPage(0); }} />
+        <Pills label={t("library.searchOrder")} options={searchSorts} value={searchSort} select={s => { setDebounceSearch(false); setSearchSort(s); setPage(0); }} />
+        <Pills label={t("library.publicationYear")} options={eras} value={era} select={s => { setDebounceSearch(false); setEra(s); setPage(0); }} />
       </div>}
       {tab === "hf" && !query && <HfHistory value={hf} onChange={setHf} />}
       {alpha && <div className="feed-filters">
-        <Pills label="排序" options={sorts} value={sort} select={s => { setSort(s); setPage(0); }} />
-        <Pills label="时间范围" options={intervals} value={interval} select={s => { setInterval(s); setPage(0); }} />
+        <Pills label={t("library.sort")} options={sorts} value={sort} select={s => { setSort(s); setPage(0); }} />
+        <Pills label={t("library.timeRange")} options={intervals} value={interval} select={s => { setInterval(s); setPage(0); }} />
       </div>}
     </div>
-    {query && <h2 className="results-title">搜索结果 <span>“{query}”</span></h2>}
+    {query && <h2 className="results-title">{t("library.searchResults")} <span>“{query}”</span></h2>}
     {(feed?.degraded || error) && <div className="notice feed-notice" role="status"><CloudOff /><div>
-      <strong>{error ? "加载失败" : feed?.stale ? "来源暂时离线，当前显示缓存" : "论文来源暂时不可用"}</strong>
-      <small>{error || feed?.message}</small></div><button className="btn" onClick={() => retry()}><RefreshCw />重试</button></div>}
-    {loading ? <div className="paper-grid" aria-label="正在加载论文" aria-busy="true">{[0,1,2,3].map(i =>
+      <strong>{error ? t("library.failed") : feed?.stale ? t("library.offline") : t("library.unavailable")}</strong>
+      <small>{error || (feed?.message && localizeError(feed.message, locale))}</small></div><button className="btn" onClick={() => retry()}><RefreshCw />{t("library.retry")}</button></div>}
+    {loading ? <div className="paper-grid" aria-label={t("library.loadingPapers")} aria-busy="true">{[0,1,2,3].map(i =>
       <div key={i} className="paper-card skeleton"><i /><b /><b /><i /></div>)}</div>
       : items.length > 0 ? <div className="paper-grid">{items.map((item, index) =>
         <PaperCard key={collectable(item).item_key} item={item} heat={heat[index] ?? 0}
           busy={busyPaperKey === collectable(item).item_key} disabled={!!busy || !!busyPaperKey} onOpen={open} />)}</div>
       : !error && <section className="empty-feed"><FileSearch />
-        <h2>{query ? "没有找到匹配的论文" : "暂无可显示的论文"}</h2>
-        <p>{query ? "试试论文标题、作者或其他关键词。" : "也可以上传 PDF 开始精读。"}</p>
-        <button className="btn" onClick={onUpload}>上传 PDF</button>
+        <h2>{query ? t("library.noMatches") : t("library.emptyFeed")}</h2>
+        <p>{query ? t("library.searchTips") : t("library.uploadHint")}</p>
+        <button className="btn" onClick={onUpload}>{t("library.upload")}</button>
       </section>}
-    {(alpha || query) && (page > 0 || hasMore) && <div className="pagination"><button className="btn" aria-label="上一页" disabled={loading || !page} onClick={() => { setDebounceSearch(false); setPage(n => n - 1); }}><ChevronLeft />上一页</button>
-      <span>第 {page + 1} 页</span><button className="btn" aria-label="下一页" disabled={loading || !hasMore} onClick={() => { setDebounceSearch(false); setPage(n => n + 1); }}>下一页<ChevronRight /></button></div>}
+    {(alpha || query) && (page > 0 || hasMore) && <div className="pagination"><button className="btn" aria-label={t("library.previousPage")} disabled={loading || !page} onClick={() => { setDebounceSearch(false); setPage(n => n - 1); }}><ChevronLeft />{t("library.previousPage")}</button>
+      <span>{t("library.page", { page: page + 1 })}</span><button className="btn" aria-label={t("library.nextPage")} disabled={loading || !hasMore} onClick={() => { setDebounceSearch(false); setPage(n => n + 1); }}>{t("library.nextPage")}<ChevronRight /></button></div>}
   </main>;
 }

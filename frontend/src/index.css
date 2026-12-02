@@ -79,7 +79,14 @@ a { color: inherit; text-decoration: none; }
   border-right: 1px solid var(--border-subtle); background: var(--bg-surface);
   display: flex; flex-direction: column; align-items: center; padding: 17px 0 13px;
 }
-.brand { margin-bottom: 34px; font: italic 600 22px/1 var(--serif); letter-spacing: -3px; padding-right: 3px; color: var(--accent); }
+.brand { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 25px; color: var(--accent); border-radius: 7px; }
+.brand svg { transition: transform .15s ease, filter .15s ease; }
+.brand:hover svg, .brand:focus-visible svg { transform: scale(1.06); filter: brightness(1.12); }
+@media (prefers-reduced-motion: reduce) {
+  .brand svg { transition: none; }
+  .brand:hover svg, .brand:focus-visible svg { transform: none; }
+}
+.rail-locale { font: 600 12px/1 var(--sans); }
 .rail-group { width: 100%; display: grid; justify-items: center; gap: 10px; }
 .rail-group button { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; color: var(--text-secondary); }
 .rail-group svg { width: 18px; height: 18px; stroke-width: 1.5; }

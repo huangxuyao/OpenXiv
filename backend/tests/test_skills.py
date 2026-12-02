@@ -33,6 +33,9 @@ async def test_skill_catalog_lists_builtins_by_role(client):
     for role, entries in catalog.items():
         assert {entry["id"]: entry["label"] for entry in entries} == expected[role]
         assert [entry["id"] for entry in entries if entry["is_default"]] == [next(iter(expected[role]))]
+        assert all(entry["label_en"] and entry["label_en"] != entry["label"]
+                   and entry["description_en"] and entry["description_en"] != entry["description"]
+                   for entry in entries)
         assert all(entry["name"] and entry["description"] and entry["source"] == "builtin"
                    and entry["role"] == role for entry in entries)
 
@@ -48,6 +51,8 @@ async def test_local_skill_overrides_builtin_and_registry_refreshes(client, tmp_
     entries = {entry["id"]: entry for entry in catalog["analysis"]}
     assert "broken" not in entries
     assert entries["paper-deep-reading"]["label"] == "精读覆盖"
+    assert entries["paper-deep-reading"]["label_en"] == "精读覆盖"
+    assert entries["custom-analysis"]["description_en"] == "自定义提示词"
     assert entries["paper-deep-reading"]["source"] == "custom"
     assert [entry["id"] for entry in entries.values() if entry["is_default"]] == ["custom-analysis"]
     override.unlink()
@@ -124,3 +129,19 @@ async def test_overview_replaces_saved_result_with_requested_builtin(client, pap
         event, result = events(response)[-1]
         assert event == "done" and result["overview"] == expected
         assert (await client.get(url)).json()["overview"] == expected
+
+
+@pytest.mark.parametrize(("endpoint", "payload"), [
+    ("overview/generate", {}), ("chat", {"message": "Compare the baselines."}), ("archive/draft", {}),
+])
+async def test_english_generation_instructions(client, paper, configured, upstream, endpoint, payload):
+    def provider(request):
+        instruction = json.loads(request.content)["messages"][0]["content"]
+        assert "English" in instruction
+        return stream("# Findings")
+
+    upstream(provider)
+    response = await client.post(f"/api/papers/{paper['id']}/{endpoint}", json={**payload, "output_lang": "en"})
+    assert response.is_success
+    if endpoint != "archive/draft":
+        assert events(response)[-1][0] == "done"

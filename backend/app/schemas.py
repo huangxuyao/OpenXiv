@@ -190,7 +190,11 @@ class Translation(ModelChoice):
         return self
 
 
-class Chat(ModelChoice):
+class GenerationChoice(ModelChoice):
+    output_lang: Literal["zh", "en"] = "zh"
+
+
+class Chat(GenerationChoice):
     message: Text
     quote_text: str = ""
     quote_page: Page | None = None
@@ -198,7 +202,7 @@ class Chat(ModelChoice):
     attached_paper_ids: list[Identifier] = Field(default_factory=list, max_length=32)
 
 
-class ArchiveDraft(ModelChoice):
+class ArchiveDraft(GenerationChoice):
     include_crop_ids: list[Identifier] | None = None
 
 

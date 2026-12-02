@@ -1,8 +1,10 @@
 ---
 name: word-research-memo
 label: Word 精读报告
+label_en: Word research memo
 role: archive
 description: 生成带实验对比、局限分析和下一步验证计划的研究备忘录。
+description_en: Prepare a research memo with experimental comparisons, limitations, and next steps for verification.
 default: false
 ---
 

@@ -12,6 +12,7 @@ async def test_single_port_serves_spa_and_preserves_api(tmp_path, built):
     dist = tmp_path / "dist"
     if built:
         dist.mkdir()
+        (dist / "favicon.svg").write_text("<svg/>")
         (dist / "index.html").write_text("<title>OpenXiv</title>")
         for folder in ("assets", "fonts", "pdf-assets"):
             (dist / folder).mkdir()
@@ -23,6 +24,11 @@ async def test_single_port_serves_spa_and_preserves_api(tmp_path, built):
         for path in ("/api", "/api/no-such-endpoint", "/api/health/extra"):
             response = await api.get(path)
             assert response.status_code == 404 and response.json() == {"detail": "Not Found"}
+        icon = await api.get("/favicon.svg")
+        if built:
+            assert icon.headers["content-type"] == "image/svg+xml" and icon.text == "<svg/>"
+        else:
+            assert icon.status_code == 404
         for path in ("/", "/library?view=history", "/paper/1234.56789"):
             response = await api.get(path)
             assert response.status_code == (200 if built else 404)

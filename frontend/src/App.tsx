@@ -14,6 +14,9 @@ import LibraryPage from "./pages/LibraryPage";
 import { sourceLink } from "./components/PaperCard";
 import ReaderPage from "./pages/ReaderPage";
 
+import { useI18n, type MessageKey } from "./i18n";
+import { localizeError } from "./i18n/errors";
+
 const loadSettings = () => import("./components/SettingsModal");
 
 function route() {
@@ -32,13 +35,16 @@ function route() {
 }
 
 export default function App() {
+  const { locale, t } = useI18n();
   const [current, setCurrent] = useState(route);
   const [light, setLight] = useState(document.documentElement.dataset.theme === "light");
   const [settingsChunk, setSettingsChunk] = useState<Awaited<ReturnType<typeof loadSettings>>>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<"" | "app.uploading" | "app.downloading">("");
+  const [failure, setError] = useState<string | { key: MessageKey; detail?: string }>("");
+  const error = typeof failure === "string" ? localizeError(failure, locale)
+    : t(failure.key, { detail: localizeError(failure.detail ?? "", locale) });
   const file = useRef<HTMLInputElement>(null);
   const operation = useRef<AbortController | null>(null);
 
@@ -52,7 +58,7 @@ export default function App() {
     window.addEventListener("popstate", syncRoute);
     const controller = new AbortController();
     request<Settings>("/api/settings", { signal: controller.signal }).then(setSettings).catch(e => {
-      if (!controller.signal.aborted) setError("无法读取设置 · " + errorMessage(e));
+      if (!controller.signal.aborted) setError({ key: "app.settingsError", detail: errorMessage(e) });
     });
     return () => { controller.abort(); operation.current?.abort(); window.removeEventListener("popstate", syncRoute); };
   }, [syncRoute]);
@@ -96,7 +102,7 @@ export default function App() {
     if (operation.current) return;
     if (typeof value === "string") {
       const id = normalizeArxiv(value);
-      if (!id) { setError("请输入有效的 arXiv ID 或论文链接。"); return; }
+      if (!id) { setError({ key: "app.invalidArxiv" }); return; }
       openPaper(id.replace("/", "-"), {
         source_item: item && collectable(item), arxiv_id: id, title: item?.title, authors: item?.authors, abstract: item?.abstract,
         published_date: item?.published_date ?? item?.year?.toString(), cover_url: coverUrl(item ?? { arxiv_id: id }),
@@ -112,11 +118,11 @@ export default function App() {
       const form = new FormData();
       form.append("file", value);
       init = { method: "POST", body: form };
-      setBusy("正在导入并解析 PDF…");
+      setBusy("app.uploading");
     } else {
       endpoint = "url";
       init = json("POST", value);
-      setBusy("正在下载并解析 PDF…");
+      setBusy("app.downloading");
     }
     try {
       const result = await request<Paper>("/api/papers/ingest/" + endpoint, { ...init, signal: controller.signal });
@@ -161,7 +167,7 @@ export default function App() {
   return <SkillsProvider settings={settings}><CollectionsProvider onError={setError}>
     <IconRail section={current.id ? "reader" : current.library ? "library" : "explore"} light={light} busy={!!busy}
       onExplore={() => home(current.tab)} onLibrary={() => library()} onUpload={() => file.current?.click()} onTheme={toggleTheme} onPreloadSettings={preloadSettings} onSettings={openSettings} />
-    <input type="file" ref={file} hidden accept="application/pdf,.pdf" aria-label="选择 PDF 文件" onChange={e => {
+    <input type="file" ref={file} hidden accept="application/pdf,.pdf" aria-label={t("app.choosePdf")} onChange={e => {
       const selected = e.target.files?.[0]; e.target.value = ""; if (selected) void ingest(selected);
     }} />
     <div className="app-main">
@@ -169,11 +175,11 @@ export default function App() {
           onBack={() => history.state?.inApp ? history.back() : home(current.tab)} onIngest={ingest} />
         : current.library ? <LibraryPage view={current.view} onView={library} onOpen={openItem} busy={!!busy}
           onUpload={() => file.current?.click()} onExplore={() => home(current.tab)} />
-        : <HomePage tab={current.tab} onTab={home} onIngest={ingest} onOpen={openItem} busy={busy}
+        : <HomePage tab={current.tab} onTab={home} onIngest={ingest} onOpen={openItem} busy={busy && t(busy)}
           onUpload={() => file.current?.click()} onDrop={ingest} />}
     </div>
     {(error || busy) && <div className="app-toast" role={error ? "alert" : "status"}>{error ? <CircleAlert /> : <LoaderCircle className="spin" />}
-      <span>{error || busy}</span>{error && <button className="icon-btn" aria-label="关闭提示" onClick={() => setError("")}><X /></button>}</div>}
+      <span>{error || (busy && t(busy))}</span>{error && <button className="icon-btn" aria-label={t("app.dismiss")} onClick={() => setError("")}><X /></button>}</div>}
     {settingsOpen && SettingsModal && <SettingsModal onClose={() => setSettingsOpen(false)} onSaved={setSettings} />}
   </CollectionsProvider></SkillsProvider>;
 }

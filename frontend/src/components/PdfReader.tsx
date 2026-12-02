@@ -1,3 +1,5 @@
+import { readerError } from '../i18n/reader'
+import { useI18n, type MessageKey } from '../i18n'
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
@@ -25,7 +27,7 @@ interface Props {
   onPage: (page: number) => void
   onHighlight: (mark: Highlight) => void
   onCrop: (crop: Crop) => void
-  onAttach: (attachment: Attachment, prompt?: string) => void
+  onAttach: (attachment: Attachment, prompt?: MessageKey) => void
   onTranslate: (request: TranslationRequest) => void
 }
 type Menu = ({ type: 'quote'; text: string; parts: TextPart[] } | { type: 'crop'; crop: Crop }) & { anchor: Point }
@@ -72,6 +74,7 @@ function FloatingPanel({ anchor, className, children, label }: { anchor: Point; 
 }
 
 function ReaderSession({ ref, paperId, pageCount, highlights, crops, zoom, zoomActive, onPinch, dark, cropMode, onPage, onHighlight, onCrop, onAttach, onTranslate }: Props) {
+  const { locale, t } = useI18n()
   const frame = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
@@ -321,16 +324,16 @@ function ReaderSession({ ref, paperId, pageCount, highlights, crops, zoom, zoomA
     dismissMenu()
     window.getSelection()?.removeAllRanges()
   }
-  function attach(source: Attachment, prompt?: string) {
+  function attach(source: Attachment, prompt?: MessageKey) {
     onAttach(source, prompt)
     dismissMenu()
     window.getSelection()?.removeAllRanges()
   }
 
   return <div className={'pdf-reader' + (dark ? ' pdf-dark' : '')} ref={frame}>
-    <div className="pdf-scroll" ref={scroller} tabIndex={0} aria-label="PDF 阅读区域">
+    <div className="pdf-scroll" ref={scroller} tabIndex={0} aria-label={t('reader.pdfArea')}>
       {!documentState && <div className="pdf-loading" role={loadError ? 'alert' : 'status'}>
-        {loadError ? <><span>PDF 载入失败 · {loadError}</span><button className="btn" onClick={() => setRetry(n => n + 1)}>重新载入</button></> : `正在载入 PDF（${pageCount} 页）…`}
+        {loadError ? <><span>{t('reader.pdfLoadError', { detail: readerError(loadError, locale) })}</span><button className="btn" onClick={() => setRetry(n => n + 1)}>{t('reader.reload')}</button></> : t(pageCount === 1 ? 'reader.pdfLoadingSingle' : 'reader.pdfLoading', { count: pageCount })}
       </div>}
       {documentState && <div className="pdf-stack" ref={stack}>
         {Array.from({ length: documentState.pdf.numPages }, (_, i) => <PdfPage key={i} pdf={documentState.pdf} page={i + 1}
@@ -339,19 +342,19 @@ function ReaderSession({ ref, paperId, pageCount, highlights, crops, zoom, zoomA
           onCapture={capture} onExisting={existing} onError={setNotice} />)}
       </div>}
     </div>
-    {menu && <FloatingPanel className="pdf-actions" label={menu.type === 'quote' ? '选区操作' : '截图操作'} anchor={menu.anchor}>
+    {menu && <FloatingPanel className="pdf-actions" label={menu.type === 'quote' ? t('reader.selectionActions') : t('reader.captureActions')} anchor={menu.anchor}>
       <div onMouseDown={e => e.preventDefault()}>
-        <button onClick={() => translate(menu)}><Languages size={14} />{menu.type === 'quote' ? '翻译' : '识图翻译'}</button>
-        <button onClick={() => attach(attachment(menu), menu.type === 'crop' ? '请结合论文上下文，讲解截图中的图表或公式，并解释关键符号与结论。' : undefined)}>
-          {menu.type === 'quote' ? <MessageSquareQuote size={14} /> : <ScanLine size={14} />}{menu.type === 'quote' ? '引用提问' : '讲解图/公式'}
+        <button onClick={() => translate(menu)}><Languages size={14} />{menu.type === 'quote' ? t('reader.translate') : t('reader.translateImage')}</button>
+        <button onClick={() => attach(attachment(menu), menu.type === 'crop' ? 'reader.explainImagePrompt' : undefined)}>
+          {menu.type === 'quote' ? <MessageSquareQuote size={14} /> : <ScanLine size={14} />}{menu.type === 'quote' ? t('reader.askSelection') : t('reader.explainImage')}
         </button>
         <button disabled={saving || (menu.type === 'crop' && menu.crop.is_ppt_clip)} onClick={() => void saveSelection()}>
           {menu.type === 'quote' ? <Highlighter size={14} /> : menu.crop.is_ppt_clip ? <Check size={14} /> : <Presentation size={14} />}
-          {saving ? '保存中…' : menu.type === 'quote' ? '高亮' : menu.crop.is_ppt_clip ? '已存为 PPT 素材' : '标为 PPT 素材'}
+          {saving ? t('reader.saving') : menu.type === 'quote' ? t('reader.highlight') : menu.crop.is_ppt_clip ? t('reader.clipSaved') : t('reader.markClip')}
         </button>
       </div>
     </FloatingPanel>}
-    {notice && <div className="pdf-notice notice" role="alert">{notice}<button className="icon-btn" aria-label="关闭提示" onClick={() => setNotice('')}><X size={14} /></button></div>}
+    {notice && <div className="pdf-notice notice" role="alert">{readerError(notice, locale)}<button className="icon-btn" aria-label={t('reader.dismiss')} onClick={() => setNotice('')}><X size={14} /></button></div>}
   </div>
 }
 

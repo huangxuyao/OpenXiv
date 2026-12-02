@@ -1,8 +1,10 @@
 ---
 name: concise-overview
 label: 3分钟速览
+label_en: Three-minute overview
 role: analysis
 description: 快速交代问题、做法、最重要的结果和阅读取舍。
+description_en: Get the research question, approach, main finding, and a guide to what to read next.
 default: false
 ---
 

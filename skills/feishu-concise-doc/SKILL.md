@@ -1,8 +1,10 @@
 ---
 name: feishu-concise-doc
 label: 飞书精读卡
+label_en: Feishu reading notes
 role: archive
 description: 将论文、问答、高亮与所选图表整理成便于回顾的飞书精读卡。
+description_en: Bring the paper, discussion, highlights, and selected figures together in a concise Feishu note.
 default: true
 ---
 

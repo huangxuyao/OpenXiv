@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { errorMessage, request } from "./client";
 
+import { useI18n } from "../i18n";
+import { localizeError } from "../i18n/errors";
+
 export const papersKey = "/api/papers";
 export const savedItemsKey = "/api/collections/items";
 const feedTTL = 5 * 60_000;
@@ -74,6 +77,7 @@ export function loadCached(key: string): Promise<void> {
 }
 
 export function useCachedQuery<T>(key: string, delay = 0) {
+  const { locale } = useI18n();
   const subscribe = useCallback((notify: () => void) => {
     const entry = entryFor(key);
     entry.listeners.add(notify);
@@ -92,6 +96,6 @@ export function useCachedQuery<T>(key: string, delay = 0) {
     if (!delay) void sync();
     return () => { active = false; window.clearTimeout(timer); };
   }, [key, revision, delay]);
-  const error = failure?.key === key && failure.revision === revision ? failure.message : "";
+  const error = failure?.key === key && failure.revision === revision ? localizeError(failure.message, locale) : "";
   return { data: snapshot.data as T | undefined, error, retry: () => invalidateCache(key) };
 }

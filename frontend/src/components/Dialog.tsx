@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useI18n } from '../i18n'
 import './modals.css'
 
 interface DialogProps {
@@ -12,6 +13,7 @@ interface DialogProps {
 }
 
 export default function Dialog({ title, onClose, children, footer, drawer, locked }: DialogProps) {
+  const { t } = useI18n()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -43,7 +45,7 @@ export default function Dialog({ title, onClose, children, footer, drawer, locke
     >
       <header className="ps-dialog-heading">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="icon-btn" aria-label="关闭" disabled={locked} onClick={onClose}>
+        <button type="button" className="icon-btn" aria-label={t('settings.close')} disabled={locked} onClick={onClose}>
           <X size={18} />
         </button>
       </header>

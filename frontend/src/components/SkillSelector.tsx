@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useCachedQuery } from '../api/cache'
+import { useI18n } from '../i18n'
 import type { Settings } from '../types'
 
 export const skillRoles = ['analysis', 'translation', 'archive'] as const
@@ -8,11 +9,12 @@ type Choices = Partial<Record<Role, string>>
 interface Skill {
   id: string
   label: string
+  label_en: string
   description: string
+  description_en: string
   is_default: boolean
 }
 type Catalog = Record<Role, Skill[]>
-const labels = { analysis: '分析技能', translation: '翻译技能', archive: '归档技能' }
 interface Selection {
   catalog?: Catalog
   error: string
@@ -49,16 +51,18 @@ export function useSkillSelection(role: Role): [string, (id: string) => void] {
 export function SkillSelector({ role, value, onChange, disabled, allowDefault }: {
   role: Role; value: string; onChange: (id: string) => void; disabled?: boolean; allowDefault?: boolean
 }) {
+  const { locale, t } = useI18n()
+  const roleLabel = t(`skills.${role}`)
   const { catalog, error, retry } = useSkills()
   const options = catalog?.[role] ?? []
   const selected = options.find(skill => skill.id === value)
-  if (error) return <button type="button" className="btn" title={error} onClick={retry}>重新加载{labels[role]}</button>
-  return <label className="skill-selector" title={selected?.description}>
-    <span>{labels[role]}</span>
-    <select aria-label={labels[role]} value={selected?.id ?? ''} disabled={disabled || !options.length}
+  if (error) return <button type="button" className="btn" title={error} onClick={retry}>{t('skills.retry', { role: roleLabel })}</button>
+  return <label className="skill-selector" title={locale === 'en' ? selected?.description_en ?? selected?.description : selected?.description}>
+    <span>{roleLabel}</span>
+    <select aria-label={roleLabel} value={selected?.id ?? ''} disabled={disabled || !options.length}
       onChange={event => onChange(event.target.value)}>
-      {(allowDefault || !selected) && <option value="">{catalog ? '跟随默认' : '正在加载…'}</option>}
-      {options.map(skill => <option key={skill.id} value={skill.id}>{skill.label}</option>)}
+      {(allowDefault || !selected) && <option value="">{t(catalog ? 'skills.default' : 'skills.loading')}</option>}
+      {options.map(skill => <option key={skill.id} value={skill.id}>{locale === 'en' ? skill.label_en ?? skill.label : skill.label}</option>)}
     </select>
   </label>
 }

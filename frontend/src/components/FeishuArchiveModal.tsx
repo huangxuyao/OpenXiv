@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n'
+import { localizeError } from '../i18n/errors'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Download, ExternalLink, FileText, Presentation, RotateCcw } from 'lucide-react'
 import type { PaperDetail, Settings } from '../types'
@@ -16,9 +18,9 @@ interface Props {
 interface Draft { title: string; markdown: string }
 interface Result { url: string; document_id: string; uploaded_crops: number; warnings: string[] }
 const archiveExports = [
-  { format: 'docx', label: '导出 Word (.docx)', icon: FileText },
-  { format: 'pptx', label: '导出 PPT (.pptx)', icon: Presentation },
-  { format: 'markdown', label: '下载 Markdown (.md)', icon: Download },
+  { format: 'docx', label: 'settings.archive.docx', icon: FileText },
+  { format: 'pptx', label: 'settings.archive.pptx', icon: Presentation },
+  { format: 'markdown', label: 'settings.archive.markdown', icon: Download },
 ] as const
 type Export = typeof archiveExports[number]['format']
 type Action = 'draft' | 'publish' | Export
@@ -34,6 +36,7 @@ export default function FeishuArchiveModal(props: Props) {
 }
 
 function Archive({ paper, settings, onClose, onPublished, onSettings }: Props) {
+  const { t, locale } = useI18n()
   const clips = paper.crops
   const [selection, setSelection] = useState(() => clips.filter(c => c.is_ppt_clip).map(c => c.id))
   const ids = clips.map(c => c.id).filter(id => selection.includes(id))
@@ -43,7 +46,7 @@ function Archive({ paper, settings, onClose, onPublished, onSettings }: Props) {
   const [location, setLocation] = useState<'default' | 'library' | 'custom'>('default')
   const [node, setNode] = useState('')
   const [result, setResult] = useState<Result | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ message: string; action: Action } | null>(null)
   const [pending, setPending] = useState<Action | null>(null)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
@@ -54,11 +57,11 @@ function Archive({ paper, settings, onClose, onPublished, onSettings }: Props) {
     const controller = new AbortController()
     active.current = controller
     setPending(action)
-    setError('')
+    setError(null)
     try {
       if (action === 'draft') {
         const next = await request<Draft>(paperPath(paper.id, '/archive/draft'), {
-          ...json('POST', { include_crop_ids: ids, skill_id: skillId || undefined }), signal: controller.signal,
+          ...json('POST', { output_lang: locale, include_crop_ids: ids, skill_id: skillId || undefined }), signal: controller.signal,
         })
         if (!controller.signal.aborted) setDraft(next)
       } else if (draft && action === 'publish') {
@@ -81,8 +84,7 @@ function Archive({ paper, settings, onClose, onPublished, onSettings }: Props) {
       }
     } catch (e) {
       if (!controller.signal.aborted) {
-        const message = errorMessage(e)
-        setError(action === 'publish' ? message + ' 请先在飞书确认文档状态，再决定是否重试。' : message)
+        setError({ message: errorMessage(e), action })
       }
     } finally {
       if (!controller.signal.aborted) setPending(null)
@@ -92,66 +94,73 @@ function Archive({ paper, settings, onClose, onPublished, onSettings }: Props) {
 
   const invalidDraft = !draft?.title.trim() || !draft.markdown.trim()
 
-  return <Dialog title="归档导出" onClose={onClose} locked={pending === 'publish'} footer={
-    draft ? <div className="ps-archive-actions" aria-label="归档操作" role="group">
+  return <Dialog title={t('settings.archive.title')} onClose={onClose} locked={pending === 'publish'} footer={
+    draft ? <div className="ps-archive-actions" aria-label={t('settings.archive.actions')} role="group">
       {archiveExports.map(({ format, label, icon: Icon }) => <button type="button" key={format} className="btn"
         disabled={!!pending || invalidDraft} onClick={() => run(format)}>
-        <Icon />{pending === format ? '正在导出…' : label}
+        <Icon />{pending === format ? t('settings.archive.exporting') : t(label)}
       </button>)}
-      {result ? <button type="button" className="btn primary" onClick={onClose}>完成</button> :
+      {result ? <button type="button" className="btn primary" onClick={onClose}>{t('settings.archive.done')}</button> :
         <button type="button" className="btn primary" disabled={!!pending || invalidDraft ||
           (location === 'custom' && !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(node.trim()))} onClick={() => run('publish')}>
-          {pending === 'publish' ? '正在写入飞书…' : '写入飞书知识库'}
+          {pending === 'publish' ? t('settings.archive.publishing') : t('settings.archive.publish')}
         </button>}
     </div> : <>
-      <button type="button" className="btn" onClick={onClose}>取消</button>
+      <button type="button" className="btn" onClick={onClose}>{t('settings.cancel')}</button>
       <button type="button" className="btn primary" disabled={!!pending} onClick={() => run('draft')}>
-        {pending === 'draft' ? '正在生成预览…' : '生成归档预览'}
+        {pending === 'draft' ? t('settings.archive.generatingPreview') : t('settings.archive.generatePreview')}
       </button>
     </>
   }>
-    {error && <p className="notice" role="alert">{error}</p>}
+    {error && <p className="notice" role="alert">
+      {localizeError(error.message, locale)}{error.action === 'publish' && <> {t('settings.archive.publishHint')}</>}
+    </p>}
     {result ? <section className="ps-section">
-      <h3 className="ps-success"><Check size={18}/>文档已创建</h3>
+      <h3 className="ps-success"><Check size={18}/>{t('settings.archive.created')}</h3>
       <p>{draft?.title}</p>
-      <p className="ps-help">已嵌入 {result.uploaded_crops} 张截图。</p>
-      <FeishuLink url={result.url} label="打开飞书文档" />
+      <p className="ps-help">{t('settings.archive.embedded', { count: result.uploaded_crops })}</p>
+      <FeishuLink url={result.url} label={t('settings.archive.open')} />
       {!!result.warnings?.length && <div className="notice" role="status">
-        <strong>以下素材未成功嵌入</strong>
-        <ul>{result.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
+        <strong>{t('settings.archive.missingAssets')}</strong>
+        <ul>{result.warnings.map((warning, i) => {
+          const crop = /^Crop (.+?) \(page (\d+)\): ([\s\S]*)$/.exec(warning)
+          return <li key={i}>{crop
+            ? t('settings.archive.cropWarning', { id: crop[1], page: crop[2], detail: localizeError(crop[3], locale) })
+            : localizeError(warning, locale)}</li>
+        })}</ul>
       </div>}
     </section> : <fieldset className="ps-form ps-archive-form" disabled={!!pending}>
       <section className="ps-section">
         {!draft && <>
           <h3 className="ps-paper-title">{paper.title}</h3>
-          <p className="ps-help">归档草稿汇集论文全文、{paper.highlights.length} 条高亮、{paper.messages.length} 条对话消息和选中的截图。</p>
-          <div className="ps-actions"><span className="ps-target">归档模型 <strong>{settings?.archive_model?.model || '未配置'}</strong></span>
-            <button className="btn" type="button" onClick={onSettings}>模型与知识库设置</button></div>
+          <p className="ps-help">{t('settings.archive.summary', { highlights: paper.highlights.length, messages: paper.messages.length })}</p>
+          <div className="ps-actions"><span className="ps-target">{t('settings.archive.model')} <strong>{settings?.archive_model?.model || t('settings.archive.unconfigured')}</strong></span>
+            <button className="btn" type="button" onClick={onSettings}>{t('settings.archive.configure')}</button></div>
         </>}
         <div className="ps-archive-skill">
           <SkillSelector role="archive" value={skillId} onChange={setSkillId} />
           {draft && <button type="button" className="btn" onClick={() => run('draft')}>
-            <RotateCcw />{pending === 'draft' ? '正在生成…' : '重新生成'}
+            <RotateCcw />{pending === 'draft' ? t('settings.archive.generating') : t('settings.archive.regenerate')}
           </button>}
         </div>
       </section>
       {draft && <section className="ps-section">
-        <label className="ps-field">文档标题
+        <label className="ps-field">{t('settings.archive.documentTitle')}
           <input value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
         </label>
         <div className="ps-section-heading">
-          <h3>归档正文</h3>
-          <div className="ps-switch" role="group" aria-label="正文显示方式">
-            <button type="button" aria-pressed={!editing} onClick={() => setEditing(false)}>预览</button>
-            <button type="button" aria-pressed={editing} onClick={() => setEditing(true)}>编辑 Markdown</button>
+          <h3>{t('settings.archive.body')}</h3>
+          <div className="ps-switch" role="group" aria-label={t('settings.archive.bodyMode')}>
+            <button type="button" aria-pressed={!editing} onClick={() => setEditing(false)}>{t('settings.archive.preview')}</button>
+            <button type="button" aria-pressed={editing} onClick={() => setEditing(true)}>{t('settings.archive.edit')}</button>
           </div>
         </div>
-        {editing ? <textarea className="ps-markdown-editor" aria-label="Markdown 正文" rows={12}
+        {editing ? <textarea className="ps-markdown-editor" aria-label={t('settings.archive.editor')} rows={12}
           value={draft.markdown} onChange={e => setDraft({ ...draft, markdown: e.target.value })} /> :
           <div className="ps-archive-preview"><Markdown>{draft.markdown}</Markdown></div>}
       </section>}
       {!!clips.length && <section className="ps-section">
-        <h3>归档截图 <span className="ps-count">{ids.length}/{clips.length}</span></h3>
+        <h3>{t('settings.archive.screenshots')} <span className="ps-count">{ids.length}/{clips.length}</span></h3>
         <div className="ps-archive-clips">
           {clips.map(c => <label className="ps-archive-clip" key={c.id}>
             <input type="checkbox" checked={ids.includes(c.id)} onChange={e => {
@@ -159,22 +168,22 @@ function Archive({ paper, settings, onClose, onPublished, onSettings }: Props) {
               setSelection(previous => checked ? [...previous, c.id] : previous.filter(id => id !== c.id))
             }}/>
             <img src={cropImage(paper.id, c.id)} alt="" loading="lazy"/>
-            <span><small className="ps-page">P.{c.page}</small>{c.caption || '未命名截图'}</span>
+            <span><small className="ps-page">{t('settings.archive.page', { page: c.page })}</small>{c.caption || t('settings.archive.untitledCrop')}</span>
           </label>)}
         </div>
       </section>}
       {draft && <section className="ps-section">
-        <label className="ps-field">飞书归档位置
+        <label className="ps-field">{t('settings.archive.destination')}
           <select value={location} onChange={e => setLocation(e.target.value as typeof location)}>
-            <option value="default">使用设置 · {configuredTarget || '我的文档库'}</option>
-            <option value="library">我的文档库</option>
-            <option value="custom">指定其他父节点</option>
+            <option value="default">{t('settings.archive.defaultTarget', { target: configuredTarget || t('settings.archive.library') })}</option>
+            <option value="library">{t('settings.archive.library')}</option>
+            <option value="custom">{t('settings.archive.customTarget')}</option>
           </select>
         </label>
-        {location === 'custom' && <label className="ps-field">父节点 Token
-          <input value={node} placeholder="Wiki 链接中 /wiki/ 后的 Token" spellCheck={false} onChange={e => setNode(e.target.value)} />
+        {location === 'custom' && <label className="ps-field">{t('settings.archive.parentToken')}
+          <input value={node} placeholder={t('settings.archive.tokenHint')} spellCheck={false} onChange={e => setNode(e.target.value)} />
         </label>}
-        {paper.feishu_url && <p className="ps-help">写入飞书会创建新文档。 <FeishuLink url={paper.feishu_url} label="查看上次归档" /></p>}
+        {paper.feishu_url && <p className="ps-help">{t('settings.archive.newDocument')} <FeishuLink url={paper.feishu_url} label={t('settings.archive.previous')} /></p>}
       </section>}
     </fieldset>}
   </Dialog>

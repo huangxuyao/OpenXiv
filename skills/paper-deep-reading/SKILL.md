@@ -1,8 +1,10 @@
 ---
 name: paper-deep-reading
 label: 深度精读
+label_en: Close reading
 role: analysis
 description: 从问题与核心直觉读到实验、假设和一周复现计划。
+description_en: Trace the research question, intuition, experiments, and assumptions, then plan a week of replication.
 default: true
 ---
 

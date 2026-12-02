@@ -94,6 +94,20 @@
   font-size: 13px;
 }
 .ps-switch button[aria-pressed=true] { background: var(--bg-elevated); color: var(--text-primary); }
+.ps-dialog .ps-language-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ps-language-row .ps-switch button { min-width: 64px; }
+.ps-language-row .ps-switch button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
 .ps-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .ps-profiles { margin: 18px 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ps-profiles [aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }

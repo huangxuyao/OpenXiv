@@ -1,8 +1,10 @@
 ---
 name: bilingual-glossary
 label: 精读+术语表
+label_en: Translation with glossary
 role: translation
 description: 先给忠实译文，再用双语术语表解释关键词在原文中的含义。
+description_en: Read a faithful translation followed by a bilingual glossary of key terms in context.
 default: false
 ---
 

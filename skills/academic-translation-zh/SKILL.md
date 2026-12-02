@@ -1,8 +1,10 @@
 ---
 name: academic-translation-zh
 label: 学术中译
+label_en: Academic translation
 role: translation
 description: 忠实翻译学术正文、图表与公式，保留数学记号和术语。
+description_en: Translate passages, figures, and equations while preserving notation and terminology.
 default: true
 ---
 

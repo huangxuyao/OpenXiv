@@ -1,8 +1,10 @@
 ---
 name: plain-explainer-zh
 label: 通俗直译
+label_en: Plain-language translation
 role: translation
 description: 用日常措辞直译学术内容，保留关键信息并解释必要术语。
+description_en: Translate academic passages into everyday language and explain essential terms.
 default: false
 ---
 

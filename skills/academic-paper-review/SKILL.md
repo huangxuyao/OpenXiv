@@ -1,8 +1,10 @@
 ---
 name: academic-paper-review
 label: 审稿评审
+label_en: Peer review
 role: analysis
 description: 以审稿视角检查贡献、证据、方法局限与可复现性。
+description_en: Assess the contribution, evidence, limitations, and reproducibility from a reviewer's perspective.
 default: false
 ---
 

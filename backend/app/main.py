@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -52,6 +52,13 @@ def create_app(data_dir: Path = DATA_DIR, *, frontend_dist: Path = FRONTEND_DIST
             directory = frontend_dist / folder
             if directory.is_dir():
                 app.mount("/" + folder, StaticFiles(directory=directory), name=folder)
+
+        @app.api_route("/favicon.svg", methods=["GET", "HEAD"], include_in_schema=False)
+        def favicon():
+            icon = frontend_dist / "favicon.svg"
+            if not icon.is_file():
+                raise HTTPException(404)
+            return FileResponse(icon, media_type="image/svg+xml")
 
         @app.api_route("/{view:openxiv_view}", methods=["GET", "HEAD"], include_in_schema=False)
         def frontend(view: str):

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="frontend/public/favicon.svg" alt="OpenXiv Logo" width="56" height="56" />
+
 # OpenXiv.
 
 **本地优先、自带模型（BYOK & 本机 CLI）的开源论文探索、精读、对照翻译与知识归档工作台。**
@@ -18,7 +20,7 @@
 **OpenXiv** 为你提供一套 **对标 alphaXiv 审美与交互的本地开源科研工作台**——摆脱封闭订阅限制，自由接入**任意自己的大模型 API 或本机 CLI**（OpenAI 兼容 API、DeepSeek、OpenRouter、本地 Ollama、Claude Code CLI、Codex CLI、Gemini CLI、AGY CLI），拥有**相互独立的「分析」与「翻译」双持久化 Session + 可插拔 Skills 体系**、**支持多级子文件夹与拖拽归类的视觉文献库**，以及**一键归档/导出至飞书知识库、Word（`.docx`）、PPT（`.pptx`）与 Markdown**。
 
 <p align="center">
-  <img src="docs/screenshots/explore-dark.png" alt="OpenXiv 论文探索首页" width="100%" />
+  <img src="docs/screenshots/explore-zh-dark.png" alt="OpenXiv 论文探索首页" width="100%" />
 </p>
 
 <p align="center">

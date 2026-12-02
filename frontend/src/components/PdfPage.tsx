@@ -1,3 +1,5 @@
+import { readerError } from '../i18n/reader'
+import { useI18n } from '../i18n'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist'
@@ -23,10 +25,11 @@ type Mark = { box: Box; id: string; title: string; crop?: Crop }
 type Drag = { pointer: number; start: Point; box: Box }
 
 function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights, crops, onCapture, onExisting, onError }: Props) {
+  const { locale, t } = useI18n()
   const host = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const [naturalSize, setNaturalSize] = useState({ width: 612, height: 612 * defaultRatio })
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState<{ textLayer: boolean; detail: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [drag, setDrag] = useState<Drag | null>(null)
   const gesture = useRef<Drag | null>(null)
@@ -43,7 +46,7 @@ function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights,
     const canvas = document.createElement('canvas')
     const layer = document.createElement('div')
     layer.className = 'textLayer'
-    setProblem('')
+    setProblem(null)
     async function draw() {
       proxy = await pdf.getPage(page)
       if (disposed) return
@@ -57,7 +60,7 @@ function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights,
       const pixelWidth = Math.ceil(viewport.width * density)
       const pixelHeight = Math.ceil(viewport.height * density)
       if (Math.max(pixelWidth, pixelHeight) > 32767 || pixelWidth * pixelHeight > 160_000_000) {
-        throw new Error('此页超出高分辨率画布容量，请降低缩放比例。')
+        throw new Error('reader.canvasSize')
       }
       canvas.width = pixelWidth
       canvas.height = pixelHeight
@@ -75,7 +78,7 @@ function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights,
       await textLayer.render()
     }
     draw().catch(error => {
-      if (!disposed) setProblem(`${canvas.dataset.ready ? '文字层' : '页面'}载入失败 · ${error instanceof Error ? error.message : String(error)}`)
+      if (!disposed) setProblem({ textLayer: !!canvas.dataset.ready, detail: error instanceof Error ? error.message : String(error) })
     })
     return () => {
       disposed = true
@@ -97,7 +100,7 @@ function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights,
     }
     for (const crop of crops) {
       const box = readBox(crop.bbox, naturalSize.width, naturalSize.height)
-      if (box) items.push({ box, id: crop.id, title: crop.caption || (crop.is_ppt_clip ? 'PPT 素材' : '框选截图'), crop })
+      if (box) items.push({ box, id: crop.id, title: crop.caption, crop })
     }
     return items
   }, [crops, highlights, naturalSize])
@@ -158,7 +161,7 @@ function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights,
   const canvas = drag ? host.current?.querySelector('canvas') : null
   const pixels = drag && canvas ? imagePixels(drag.box, canvas.width, canvas.height) : null
   return (
-    <section className={`pdf-sheet${cropMode || drag ? ' crop-cursor' : ''}`} data-pdf-page={page} aria-label={`第 ${page} 页`}
+    <section className={`pdf-sheet${cropMode || drag ? ' crop-cursor' : ''}`} data-pdf-page={page} aria-label={t('reader.pageLabel', { page })}
       style={{ width, height: width * naturalSize.height / naturalSize.width }} ref={sheet}
       onPointerDownCapture={startDrag} onPointerMove={move} onPointerUp={finishDrag} onPointerCancel={resetDrag}
       onLostPointerCapture={resetDrag} onPointerLeave={() => setPreview(null)}
@@ -176,9 +179,9 @@ function PdfPage({ pdf, page, width, defaultRatio, active, cropMode, highlights,
       {active && preview && !drag && !cropMode && <aside role="tooltip" className="pdf-mark-preview"
         style={{ left: clamp(preview.at.x * width + 8, Math.max(0, width - 176)), top: clamp(preview.at.y * width * naturalSize.height / naturalSize.width + 12, Math.max(0, width * naturalSize.height / naturalSize.width - 86)) }}>
         {preview.mark.crop && <img alt="" src={paperPath(preview.mark.crop.paper_id, '/crops/' + preview.mark.crop.id + '/image')} />}
-        {preview.mark.title}
+        {preview.mark.title || (preview.mark.crop && t(preview.mark.crop.is_ppt_clip ? 'reader.slides' : 'reader.capture'))}
       </aside>}
-      {active && problem && <div className="pdf-page-error" role="alert">{problem}<button type="button" onClick={() => setAttempt(n => n + 1)}>重试</button></div>}
+      {active && problem && <div className="pdf-page-error" role="alert">{t(problem.textLayer ? 'reader.textLayerFailed' : 'reader.pageFailed', { detail: readerError(problem.detail, locale) })}<button type="button" onClick={() => setAttempt(n => n + 1)}>{t('reader.retry')}</button></div>}
     </section>
   )
 }

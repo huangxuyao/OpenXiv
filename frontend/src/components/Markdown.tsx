@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n'
 import { memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -53,13 +54,14 @@ function normalizeMath(source: string) {
 interface MarkdownProps { children: string; onPage?: (page: number) => void }
 
 export default memo(function Markdown({ children, onPage }: MarkdownProps) {
+  const { t } = useI18n()
   return <div className="paper-markdown">
     <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, pageCitations]} rehypePlugins={[rehypeKatex]}
       components={{
         a({ href, children: label }) {
           const page = href?.match(/^#paper-page-([1-9]\d*)$/)
           if (page) return onPage
-            ? <button type="button" className="paper-citation" onClick={() => onPage(Number(page[1]))} title={`跳至第 ${page[1]} 页`}>{label}</button>
+            ? <button type="button" className="paper-citation" onClick={() => onPage(Number(page[1]))} title={t('reader.jumpPage', { page: page[1] })}>{label}</button>
             : <span className="paper-citation">{label}</span>
           return <a href={href} target="_blank" rel="noreferrer">{label}</a>
         },

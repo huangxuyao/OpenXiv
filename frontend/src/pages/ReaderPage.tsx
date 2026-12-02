@@ -1,3 +1,5 @@
+import { readerError } from '../i18n/reader'
+import { useI18n, type MessageKey } from '../i18n'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Archive, ArrowLeft, ChevronLeft, ChevronRight, Crop as CropIcon, FileText, MessageSquare, Minus, Moon, Plus, Presentation } from "lucide-react";
 import { errorMessage, json, paperPath, request } from "../api/client";
@@ -28,6 +30,7 @@ interface Props {
 }
 
 export default function ReaderPage({ id, catalogKey, preview, settings, settingsOpen, onBack, onSettings, onIngest }: Props) {
+  const { locale, t } = useI18n()
   const [catalog, setCatalog] = useState<FeedItem | null>(null);
   const [paper, setPaper] = useState<PaperDetail | null>(null);
   const { index, retry: reloadCollections } = useCollections();
@@ -50,7 +53,7 @@ export default function ReaderPage({ id, catalogKey, preview, settings, settings
   const [modal, setModal] = useState<"clips" | "archive" | null>(null);
   const [ratio, setRatio] = useState(58);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
-  const [question, setQuestion] = useState<{ prompt: string; key: number } | null>(null);
+  const [question, setQuestion] = useState<{ prompt: MessageKey; key: number } | null>(null);
   const sequence = useRef(0);
   const split = useRef<HTMLDivElement>(null);
   const pdf = useRef<PdfReaderHandle>(null);
@@ -61,7 +64,7 @@ export default function ReaderPage({ id, catalogKey, preview, settings, settings
     if (catalogKey) {
       request<FeedItem[]>("/api/collections/items", { signal: controller.signal }).then(rows => {
         const item = rows.find(row => row.item_key === catalogKey);
-        if (!item) throw new Error("这篇论文已移出文献库。");
+        if (!item) throw new Error('reader.removed');
         if (!controller.signal.aborted) setCatalog(item);
       }).catch(e => { if (!controller.signal.aborted) setFailure(errorMessage(e)); });
       return () => controller.abort();
@@ -159,15 +162,15 @@ export default function ReaderPage({ id, catalogKey, preview, settings, settings
     });
   }, []);
   const receiveTranslation = useCallback((req: TranslationRequest) => {
-    const trigger = { ...req, key: ++sequence.current };
+    const trigger = { ...req, target_lang: locale, key: ++sequence.current };
     setTranslationQueue(queue => [...queue, trigger]);
     setActiveAssistantTab("translate");
     setPdfActive(false);
     if (window.matchMedia("(max-width: 735px)").matches) setMobileChat(true);
-  }, []);
+  }, [locale]);
   const consumeTranslation = useCallback((key: number) => setTranslationQueue(queue => queue.filter(req => req.key !== key)), []);
   const receiveOverview = useCallback((overview: string) => setPaper(p => p && ({ ...p, overview })), []);
-  const receiveAttachment = useCallback((value: Attachment, prompt?: string) => {
+  const receiveAttachment = useCallback((value: Attachment, prompt?: MessageKey) => {
     setActiveAssistantTab("chat");
     setPdfActive(false); setAttachment(value); setMobileChat(true);
     if (prompt) setQuestion({ prompt, key: ++sequence.current });
@@ -185,49 +188,49 @@ export default function ReaderPage({ id, catalogKey, preview, settings, settings
 
   return <main className={paper ? "reader" : "reader reader-pending"}>
     <header className="reader-bar">
-      <button className="icon-btn" onClick={onBack} title="返回" aria-label="返回"><ArrowLeft /></button>
+      <button className="icon-btn" onClick={onBack} title={t('reader.back')} aria-label={t('reader.back')}><ArrowLeft /></button>
       <div className="reader-identity"><h1 title={title}>{title}</h1>
         {arxivId && <span className="paper-id">{arxivId}</span>}</div>
       {paper && <div className="reader-tools">
-        <div className="segment" aria-label="阅读模式">
-          <button aria-pressed={mode === "overview"} onClick={() => { setMode("overview"); setOpenedOverview(true); setMobileChat(false); }}>摘要</button>
-          <button aria-pressed={mode === "pdf"} onClick={() => { setMode("pdf"); setMobileChat(false); }}>论文</button>
+        <div className="segment" aria-label={t('reader.mode')}>
+          <button aria-pressed={mode === "overview"} onClick={() => { setMode("overview"); setOpenedOverview(true); setMobileChat(false); }}>{t('reader.summary')}</button>
+          <button aria-pressed={mode === "pdf"} onClick={() => { setMode("pdf"); setMobileChat(false); }}>{t('reader.paper')}</button>
         </div>
         {mode === "pdf" && <div className="pdf-tools">
-          <div className="tool-group"><button className="icon-btn" aria-label="上一页" disabled={page <= 1} onClick={() => jump(page - 1)}><ChevronLeft /></button>
+          <div className="tool-group"><button className="icon-btn" aria-label={t('reader.previousPage')} disabled={page <= 1} onClick={() => jump(page - 1)}><ChevronLeft /></button>
             <span className="readout">{page} / {paper.page_count}</span>
-            <button className="icon-btn" aria-label="下一页" disabled={page >= paper.page_count} onClick={() => jump(page + 1)}><ChevronRight /></button></div>
-          <div className={`tool-group zoom-group${zoomEnabled ? " active" : ""}`} title="点击论文区后可用 ⌘+ / ⌘- / ⌘0 缩放（Windows 使用 Ctrl）">
-            <button className="icon-btn" aria-label="缩小" disabled={zoom <= 0.5} onClick={() => stepZoom(-0.25)}><Minus /></button>
+            <button className="icon-btn" aria-label={t('reader.nextPage')} disabled={page >= paper.page_count} onClick={() => jump(page + 1)}><ChevronRight /></button></div>
+          <div className={`tool-group zoom-group${zoomEnabled ? " active" : ""}`} title={t('reader.zoomHint')}>
+            <button className="icon-btn" aria-label={t('reader.zoomOut')} disabled={zoom <= 0.5} onClick={() => stepZoom(-0.25)}><Minus /></button>
             <span className="readout">{Math.round(zoom * 100)}%</span>
-            <button className="icon-btn" aria-label="放大" disabled={zoom >= 3} onClick={() => stepZoom(0.25)}><Plus /></button></div>
-          <button className="icon-btn" aria-pressed={dark} aria-label="暗色纸张" title="暗色纸张" onClick={() => setDark(v => !v)}><Moon /></button>
-          <button className="icon-btn" aria-pressed={cropMode} aria-label="框选截图" title="框选截图（Alt + 拖拽）" onClick={() => setCropMode(v => !v)}><CropIcon /></button>
+            <button className="icon-btn" aria-label={t('reader.zoomIn')} disabled={zoom >= 3} onClick={() => stepZoom(0.25)}><Plus /></button></div>
+          <button className="icon-btn" aria-pressed={dark} aria-label={t('reader.darkPaper')} title={t('reader.darkPaper')} onClick={() => setDark(v => !v)}><Moon /></button>
+          <button className="icon-btn" aria-pressed={cropMode} aria-label={t('reader.capture')} title={t('reader.captureHint')} onClick={() => setCropMode(v => !v)}><CropIcon /></button>
         </div>}
       </div>}
       <div className="reader-actions">
         {saveItem && <CollectionPopover item={saveItem} />}
-        <button className="icon-btn mobile-chat" aria-label={mobileChat ? "查看论文" : "打开助手"} onClick={() => setMobileChat(v => !v)}>{mobileChat ? <FileText /> : <MessageSquare />}</button>
-        <button className="btn" disabled={!paper} title="PPT 素材" onClick={() => setModal("clips")}><Presentation /><span>PPT 素材{paper && ` (${paper.ppt_clip_count})`}</span></button>
-        <button className="btn primary" disabled={!paper} title="归档导出" onClick={() => setModal("archive")}><Archive /><span>归档导出</span></button>
+        <button className="icon-btn mobile-chat" aria-label={mobileChat ? t('reader.viewPaper') : t('reader.openAssistant')} onClick={() => setMobileChat(v => !v)}>{mobileChat ? <FileText /> : <MessageSquare />}</button>
+        <button className="btn" disabled={!paper} title={t('reader.slides')} onClick={() => setModal("clips")}><Presentation /><span>{t('reader.slides')}{paper && ` (${paper.ppt_clip_count})`}</span></button>
+        <button className="btn primary" disabled={!paper} title={t('reader.archive')} onClick={() => setModal("archive")}><Archive /><span>{t('reader.archive')}</span></button>
       </div>
     </header>
     {catalog ? <article className="ingest-preview">
       <h2>{catalog.title}</h2><p className="preview-byline">{catalog.authors.join(", ")}</p>
       <p className="preview-abstract">{catalog.abstract || catalog.summary}</p>
-      <p>暂无可阅读的 PDF。{sourceLink(catalog) && <a className="btn" href={sourceLink(catalog)} target="_blank" rel="noreferrer">查看来源</a>}</p>
+      <p>{t('reader.noPdf')}{sourceLink(catalog) && <a className="btn" href={sourceLink(catalog)} target="_blank" rel="noreferrer">{t('reader.viewSource')}</a>}</p>
     </article> : <div className={`workbench ${mobileChat ? "show-chat" : ""}`} ref={split}
       style={{ gridTemplateColumns: `minmax(340px, ${ratio}fr) 4px minmax(340px, ${100 - ratio}fr)` }}>
-      <section className="reading-pane" aria-label="论文阅读区">
+      <section className="reading-pane" aria-label={t('reader.readingPane')}>
         {!paper && <article className="ingest-preview">
-          {failure ? <div role="alert"><p>{failure}</p><button className="btn" onClick={() => setAttempt(n => n + 1)}>重试</button></div> :
-            <div role="status"><p>{preview ? "正在导入论文…" : "正在打开论文…"}</p><progress aria-label="论文加载进度" /></div>}
+          {failure ? <div role="alert"><p>{readerError(failure, locale)}</p><button className="btn" onClick={() => setAttempt(n => n + 1)}>{t('reader.retry')}</button></div> :
+            <div role="status"><p>{preview ? t('reader.importingPaper') : t('reader.openingPaper')}</p><progress aria-label={t('reader.paperProgress')} /></div>}
           <h2>{title}</h2>
           {preview?.authors?.length ? <p className="preview-byline">{preview.authors.join(", ")}</p> : null}
           {preview?.abstract && <p className="preview-abstract">{preview.abstract}</p>}
           {preview?.cover_url && <img decoding="async" src={preview.cover_url} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
         </article>}
-        {paper && <Suspense fallback={<p className="panel-status">正在载入阅读工具…</p>}>
+        {paper && <Suspense fallback={<p className="panel-status">{t('reader.loadingTools')}</p>}>
           <div className="pane-mode" hidden={mode !== "pdf"}><PdfReader ref={pdf} paperId={paper.id} pageCount={paper.page_count}
             highlights={paper.highlights} crops={paper.crops} zoom={zoom} zoomActive={zoomEnabled} onPinch={pinchZoom} dark={dark} cropMode={cropMode}
             onPage={setPage} onHighlight={receiveHighlight} onCrop={receiveCrop} onAttach={receiveAttachment} onTranslate={receiveTranslation} /></div>
@@ -235,16 +238,16 @@ export default function ReaderPage({ id, catalogKey, preview, settings, settings
         {paper && openedOverview && <div className="pane-mode" hidden={mode !== "overview"}>
           {OverviewPane ? <OverviewPane paper={paper} settings={settings} onSettings={onSettings}
             onOverview={receiveOverview} onOpen={onIngest} onPage={jump} />
-            : <p className="panel-status">{overviewError || paper.abstract}</p>}
+            : <p className="panel-status">{overviewError ? readerError(overviewError, locale) : paper.abstract}</p>}
         </div>}
       </section>
-      <div className="splitter" role="separator" tabIndex={0} aria-label="调整阅读区宽度" aria-orientation="vertical" aria-valuenow={Math.round(ratio)}
+      <div className="splitter" role="separator" tabIndex={0} aria-label={t('reader.resizePane')} aria-orientation="vertical" aria-valuenow={Math.round(ratio)}
         onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId) && split.current) {
           const bounds = split.current.getBoundingClientRect(); resize((e.clientX - bounds.left - 2) * 100 / (bounds.width - 4));
         } }} onPointerUp={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }}
         onDoubleClick={() => resize(58)} onKeyDown={e => { if (["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); resize(ratio + (e.key === "ArrowLeft" ? -2 : 2)); } }} />
-      <section className="assistant-slot" aria-label="论文助手"><Suspense fallback={<p className="panel-status">正在打开助手…</p>}>
+      <section className="assistant-slot" aria-label={t('reader.assistant')}><Suspense fallback={<p className="panel-status">{t('reader.openingAssistant')}</p>}>
         <AssistantPane ready={!!paper} paper={paper ?? { id, messages: [], crops: [], highlights: [], translations: [] }} settings={settings} onSettings={onSettings}
           activeTab={activeAssistantTab} onTab={setActiveAssistantTab} pendingTranslation={pendingTranslation}
           onConsumeTranslation={consumeTranslation} onTranslations={updateTranslations}
