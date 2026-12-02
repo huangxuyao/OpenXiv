@@ -1,0 +1,40 @@
+[project]
+name = "openxiv"
+version = "0.1.0"
+description = "A local-first academic paper reading and research workbench"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pymupdf>=2.2",
+    "pyyaml>=6.0",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.34",
+    "python-pptx>=1.0.2",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+openxiv = "paper_studio:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "paper_studio"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+addopts = "-p no:cacheprovider"
+asyncio_default_fixture_loop_scope = "function"

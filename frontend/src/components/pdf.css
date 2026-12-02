@@ -1,0 +1,159 @@
+.pdf-reader {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+.pdf-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+.zoom-group .readout { border: 1px solid transparent; border-radius: 4px; padding: 2px 4px; }
+.zoom-group.active .readout { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pdf-scroll:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.pdf-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  min-width: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.pdf-sheet {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  overflow: hidden;
+  background: #fff;
+  outline: 1px solid var(--border-strong);
+}
+.pdf-dark .pdf-sheet { background: #252628; }
+.pdf-surface, .pdf-surface canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pdf-surface canvas { display: block; pointer-events: none; }
+.pdf-dark .pdf-surface canvas { filter: invert(0.91) hue-rotate(180deg) contrast(0.95); }
+
+/* PDF.js 5 text spans depend on these sizing variables and the unrotated layer
+   dimensions. The canvas is rotated by the renderer; the DOM rotates separately. */
+.pdf-surface .textLayer {
+  --scale-round-x: 0.01px;
+  --scale-round-y: 0.01px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-weight: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  cursor: text;
+  user-select: text;
+}
+.pdf-surface .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+.pdf-surface .textLayer > :not(.markedContent),
+.pdf-surface .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-surface .markedContent { display: contents; }
+.pdf-surface .textLayer span[role="img"] { user-select: none; }
+.pdf-surface .textLayer ::selection { background: rgba(106, 156, 236, .38); color: transparent; }
+.pdf-surface .textLayer br::selection { background: transparent; }
+.pdf-surface [data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pdf-surface [data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pdf-surface [data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+
+.pdf-highlight-mark, .pdf-crop-mark, .pdf-drag-box {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.pdf-highlight-mark { background: var(--highlight-yellow); }
+.pdf-crop-mark { border: 1px dashed var(--accent); opacity: .65; }
+.pdf-drag-box { border: 1px dashed var(--accent); background: var(--accent-soft); }
+.pdf-drag-box span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 5px;
+  background: var(--accent);
+  color: #fff;
+  white-space: nowrap;
+  font: 10px/1.4 ui-monospace, monospace;
+}
+.pdf-sheet.crop-cursor, .pdf-sheet.crop-cursor .textLayer { cursor: crosshair; user-select: none; touch-action: none; }
+.pdf-mark-preview {
+  position: absolute;
+  z-index: 2;
+  max-width: min(168px, 95%);
+  max-height: 100px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 5px 8px;
+  font-size: 11px;
+  pointer-events: none;
+}
+.pdf-mark-preview img { height: 48px; display: block; max-width: 100%; object-fit: contain; margin-bottom: 4px; }
+.pdf-floating {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 3px 12px rgba(0,0,0,.12);
+  max-width: calc(100% - 12px);
+}
+.pdf-actions { padding: 3px; }
+.pdf-actions > div { display: flex; align-items: center; flex-wrap: wrap; }
+.pdf-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pdf-actions button:hover { background: var(--bg-hover); }
+.pdf-actions button:disabled { color: var(--text-muted); cursor: default; }
+.pdf-loading { margin: 3rem auto; padding: 0 16px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--text-secondary); font-size: 13px; }
+.pdf-notice, .pdf-page-error { position: absolute; z-index: 6; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pdf-notice { bottom: 12px; left: 12px; right: 12px; background: var(--bg-elevated); }
+.pdf-page-error { top: 12px; left: 12px; right: 12px; padding: 8px 12px; border-radius: 5px; background: var(--bg-elevated); color: var(--text-primary); }
+.pdf-page-error button { margin-left: auto; }
+/* PDF.js attaches this private text-measurement canvas directly to the body. */
+canvas.hiddenCanvasElement { display: none; }
