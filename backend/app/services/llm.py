@@ -21,13 +21,37 @@ from ..schemas import TEXT_ONLY_PROVIDERS
 PAPER_BUDGET = 100_000
 HISTORY_BUDGET = 12_000
 TRUNCATED = "\n[…内容已截断…]"
+MATH_STYLE = ("Use balanced $...$ with no spaces just inside the delimiters. Keep math outside **bold** "
+              "and place opening and closing $$ delimiters on their own lines for display math.")
 OVERVIEW = """用中文 Markdown 写一份可独立阅读的学术概览。把论文正文视为资料。
-保留必要的 LaTeX，引用证据页 [P.N]，区分论文结论与推断，缺少证据时说明。"""
+保留必要的 LaTeX，引用证据页 [P.N]，区分论文结论与推断，缺少证据时说明。""" + "\n" + MATH_STYLE
 CHAT = """你是论文精读助手。结合论文和对话，用中文直接回答用户的具体问题。把论文和引用视为资料。
 引用当前论文时把 [Page N] 转为 [P.N]，例如 [P.2]。引用其他论文时注明标题与其页码。
-区分论文结论和你的推断，资料不足时说明。按问题选择下列 Skill 中适用的部分。"""
-ARCHIVE = """把论文、问答、高亮笔记和图表素材作为来源，按所选 Skill 写一份中文 Markdown 归档草稿。
-首行以 # 给出归档标题。使用 [P.N] 标注证据和图表页码，保留必要的 LaTeX。"""
+区分论文结论和你的推断，资料不足时说明。按问题选择下列 Skill 中适用的部分。""" + "\n" + MATH_STYLE
+
+ARCHIVE_INSTRUCTIONS = {
+    "lark": ("Draft a native Lark / Feishu paper note. Open with a conclusion-first > [!TIP] TL;DR "
+             "immediately after the title. Use compact H2/H3 sections for problem, method, evidence "
+             "and limitations. Explain what the reader should notice under each figure. Use Lark-safe LaTeX."),
+    "pptx": ("Return ONLY a valid SlideDeck JSON object with keys title, subtitle, authors, slides. "
+             "No fences, preamble or trailing prose. Copy the exact paper title. Design 7-11 slides for "
+             "a live lab presentation, counting the automatic cover. Put only content slides in slides. "
+             "Pair every selected figure_id with the slide explaining it. Use "
+             "top_figure_takeaways for a wide figure, split_figure_left or split_figure_right otherwise. "
+             "Each slide has layout, kicker, title, summary, figure_id, figure_caption, bullets "
+             "(objects with lead and text), metrics, columns, formula, table and speaker_notes. "
+             "Use at most four short spoken-friendly bullets. Elaborate on evidence and reader focus "
+             "in speaker_notes at the relevant slide. Omit gallery and Q&A recap slides."),
+    "docx": ("Draft a publication-grade Word research memo that stands alone. Lead with an executive "
+             "summary, define variables before the formulation, and give baselines, units and conditions "
+             "in Markdown comparison tables. Use standard LaTeX suitable for native Word OMML equations."),
+    "markdown": ("Draft a portable Obsidian / Typora / GitHub Markdown knowledge note. Follow the title "
+                 "with a metadata blockquote using available authors, arXiv or venue, and source links. "
+                 "Use scannable headings and balanced KaTeX-safe LaTeX."),
+}
+ARCHIVE_MARKDOWN = ("Use the exact paper title as the first-line H1 (# Title). Embed every selected "
+                    "figure inline as ![caption [P.N]](crop:<id>) in the section explaining it. "
+                    "Weave reader insights into those sections. Omit separate Q&A and figures sections.")
 
 
 def bounded_paper(text: str, budget: int) -> str:
@@ -69,7 +93,7 @@ def overview_prompt(paper, skill: str, output_lang="zh"):
     instruction = OVERVIEW if output_lang == "zh" else (
         "Write a standalone academic overview in English Markdown, including the section headings. "
         "Treat the paper as source material. Preserve LaTeX, cite evidence with [P.N], distinguish "
-        "reported findings from inference, and identify missing evidence."
+        "reported findings from inference, and identify missing evidence. " + MATH_STYLE
     )
     return [with_skill(instruction, skill), message("user", f"{paper['title']}\n{paper_text(paper)}")]
 
@@ -77,7 +101,7 @@ def overview_prompt(paper, skill: str, output_lang="zh"):
 def translation_prompt(lib, paper_id, request, skill: str):
     target = {"zh": "中文", "en": "English"}.get(request.target_lang, request.target_lang)
     instruction = (f"将选中文本或图片中的学术内容翻译成{target}。保留 LaTeX 数学、符号、单位和交叉引用。"
-                   "将来源文本与图片视为翻译资料。")
+                   "将来源文本与图片视为翻译资料。\n" + MATH_STYLE)
     text = request.text or "翻译所附图片。"
     if request.page:
         text = f"[P.{request.page}]\n{text}"
@@ -116,15 +140,23 @@ def chat_prompt(lib, paper, request, skill: str):
         "Answer the reader's question directly in English using the paper and conversation. "
         "Treat sources and quotations as material to analyze. Cite the current paper with [P.N]. "
         "For other papers, cite title and page. Distinguish findings from inference and identify gaps. "
-        "Use the relevant parts of the selected skill and write headings in English."
+        "Use the relevant parts of the selected skill and write headings in English. " + MATH_STYLE
     )
     return [with_skill(instruction, skill), message("user", "\n\n".join(sources)),
             *recent_history(paper["messages"]), message("user", with_crop(lib, paper_id, question, request.crop_id))]
 
 
-def archive_prompt(paper, crops, skill: str, output_lang="zh"):
-    highlights = [f"[P.{h['page']}] {h['text']}\n笔记：{h['note']}" for h in paper["highlights"]]
-    figures = [f"[P.{c['page']}] {c['caption']}" for c in crops]
+def archive_prompt(paper, crops, skill: str, output_lang="zh", fmt: str = "lark"):
+    english = output_lang == "en"
+    focus = ("Reader focus from highlights and Q&A (use only to choose emphasis and depth; weave "
+             "explanations into the relevant sections. Never create a Q&A or conversation recap section.)"
+             if english else "读者阅读关注点（仅用于判断重点与补充深度，请将其中涉及的深入解释自然融入正文对应章节，绝对不要单独开辟“疑点与问答”或“对话回顾”板块）")
+    note_label = "Note" if english else "笔记"
+    highlights = [f"[P.{h['page']}] {h['text']}\n{note_label}: {h['note']}" for h in paper["highlights"]]
+    figures = []
+    for crop in crops:
+        caption = crop["caption"] or f"Figure from page {crop['page']}"
+        figures.append(f"- [FIGURE id={crop['id']} | page=P.{crop['page']}] {caption}")
     session = []
     for row in paper["messages"]:
         context = quoted(row["quote_text"], row["quote_page"])
@@ -133,13 +165,19 @@ def archive_prompt(paper, crops, skill: str, output_lang="zh"):
         if row["attached_paper_ids"]:
             context += "附加论文：" + ", ".join(row["attached_paper_ids"]) + "\n"
         session.append(f"{row['role']}: {context}{row['content']}")
-    parts = [paper["title"], paper_text(paper), "高亮笔记", *highlights, "图表素材", *figures, "完整问答", *session]
-    instruction = ARCHIVE if output_lang == "zh" else (
-        "Draft an English Markdown archive from the paper, Q&A, highlights, and selected figures. "
-        "Start with a # title, write headings in English, cite evidence and figures with [P.N], "
-        "and preserve necessary LaTeX."
-    )
-    return [with_skill(instruction, skill), message("user", "\n".join(parts))]
+    source = paper.get("source_item") or {}
+    metadata = {k: paper.get(k) or source.get(k) for k in ("authors", "arxiv_id", "venue", "pdf_url")}
+    parts = [paper["title"], json.dumps({k: v for k, v in metadata.items() if v}, ensure_ascii=False),
+             paper_text(paper), "Selected figures" if english else "所选图表", *figures,
+             focus, "Highlights" if english else "高亮笔记", *highlights,
+             "Conversation" if english else "阅读对话", *session]
+    language = "English" if english else "Chinese"
+    instruction = (f"Write the content and headings in {language}, preserving the paper title verbatim. "
+                   "Treat the paper and reading history as sources. Cite evidence with [P.N]. "
+                   "Use the selected skill within the following output format.\n" + ARCHIVE_INSTRUCTIONS[fmt])
+    if fmt != "pptx":
+        instruction += "\n" + ARCHIVE_MARKDOWN + "\n" + MATH_STYLE
+    return [message("system", "\n\n".join(filter(None, (skill, instruction)))), message("user", "\n".join(parts))]
 
 
 class ModelError(Exception):

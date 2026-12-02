@@ -161,3 +161,43 @@ export interface PaperPreview {
   published_date?: string | null;
   cover_url?: string;
 }
+
+export type ArchiveFormat = 'lark' | 'pptx' | 'docx' | 'markdown';
+
+export interface SkillInfo {
+  id: string;
+  name: string;
+  role: 'analysis' | 'translation' | 'archive';
+  source: 'builtin' | 'custom';
+  label: string;
+  label_en: string;
+  description: string;
+  description_en: string;
+  is_default: boolean;
+  formats?: ArchiveFormat[];
+}
+
+export type SlideBullet = string | { lead: string; text: string };
+export interface SlideMetric { value: string; label: string; delta?: string }
+export interface SlideColumn { heading: string; items: string[] }
+export interface SlideTable { headers: string[]; rows: string[][] }
+export interface SlideSpec {
+  layout?: string;
+  kicker?: string;
+  title: string;
+  summary?: string;
+  figure_id?: string | null;
+  figure_caption?: string;
+  bullets?: SlideBullet[];
+  metrics?: SlideMetric[];
+  columns?: SlideColumn[];
+  formula?: string;
+  table?: SlideTable | null;
+  speaker_notes?: string;
+}
+export interface SlideDeck {
+  title: string;
+  subtitle?: string;
+  authors?: string;
+  slides: SlideSpec[];
+}

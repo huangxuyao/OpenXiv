@@ -1,6 +1,9 @@
 import { useI18n } from '../i18n'
 import { memo } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
+import { fromMarkdown } from 'mdast-util-from-markdown'
+import { visit } from 'unist-util-visit'
+import { cropImage } from '../api/client'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
@@ -17,47 +20,89 @@ function pageCitations() {
   }
 }
 
-// CommonMark consumes escaped brackets. Normalize paired TeX delimiters before
-// parsing, skipping code spans and fenced code blocks so examples stay literal.
-function normalizeMath(source: string) {
-  const token = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)|(`+)|\\\\|\\\(|\\\[|(?<!\\)\$\$/gm
+function normalizeProse(source: string) {
+  const opener = /\\[\\$]|\\\(|\\\[|\$\$|\$/g
   let output = ''
   let start = 0
-  for (let match; (match = token.exec(source)); ) {
-    if (match[1]) {
-      const fence = match[1]
-      const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*(?:\\n|$)`, 'gm')
-      close.lastIndex = token.lastIndex
-      token.lastIndex = close.exec(source) ? close.lastIndex : source.length
-      continue
+  for (let match; (match = opener.exec(source)); ) {
+    const delimiter = match[0]
+    if (delimiter === '\\\\' || delimiter === '\\$') continue
+    const inline = delimiter === '\\(' || delimiter === '$'
+    const closing = delimiter === '\\(' ? '\\)' : delimiter === '\\[' ? '\\]' : delimiter
+    let end: number
+    if (delimiter === '$') {
+      // A dollar in a price must not borrow the opener of the next expression.
+      const close = /\\.|\$+|\n[ \t]*\n/g
+      close.lastIndex = opener.lastIndex
+      let candidate
+      do { candidate = close.exec(source) } while (candidate?.[0].startsWith('\\'))
+      end = candidate?.[0] === '$' ? candidate.index : -1
+      if (/^\d/.test(source[opener.lastIndex] ?? '') &&
+          (end < 0 || /^\d[\d.,]*(?:[,:;!?]\s*|\s+[\p{L}]{2,}|\s+$)/u.test(source.slice(opener.lastIndex, end)))) {
+        output += source.slice(start, match.index) + '\\$'
+        start = opener.lastIndex
+        continue
+      }
+    } else {
+      end = source.indexOf(closing, opener.lastIndex)
     }
-    if (match[2]) {
-      const close = new RegExp(`(?<!\`)${match[2]}(?!\`)`, 'g')
-      close.lastIndex = token.lastIndex
-      if (close.exec(source)) token.lastIndex = close.lastIndex
-      continue
-    }
-    if (match[0] === '\\\\') continue
-    const inline = match[0] === '\\('
-    const closing = inline ? '\\)' : match[0] === '\\[' ? '\\]' : '$$'
-    const end = source.indexOf(closing, token.lastIndex)
     if (end < 0) continue
-    const math = source.slice(token.lastIndex, end)
-    output += source.slice(start, match.index)
-    output += inline ? `$${math}$` : `\n\n$$\n${math.trim()}\n$$\n\n`
+    const body = source.slice(opener.lastIndex, end).trim()
+      .replace(/\\[bB]igl(?=\()/g, '\\left').replace(/\\[bB]igr(?=\))/g, '\\right')
+    if (!body) continue
+    const before = source.slice(start, match.index)
+    output += inline ? before + '$' + body + '$' : before.replace(/[ \t]+$/, '') + '\n\n$$\n' + body + '\n$$\n\n'
     start = end + closing.length
-    token.lastIndex = start
+    opener.lastIndex = start
   }
-  return output + source.slice(start)
+  return (output + source.slice(start))
+    // A closing ** between CJK punctuation and a letter cannot close emphasis.
+    .replace(/\*\*([^*\n]*?)(（[^（）\n]*\$(?:\\.|[^$\n])+\$[^（）\n]*）|\$(?:\\.|[^$\n])+\$)\*\*/g,
+      (_, prefix: string, math: string) => prefix.trimEnd()
+        ? '**' + prefix.trimEnd() + '**' + prefix.slice(prefix.trimEnd().length) + math : prefix + math)
 }
 
-interface MarkdownProps { children: string; onPage?: (page: number) => void }
+function normalizeMath(source: string) {
+  if (!/\$|\\[([]/.test(source)) return source
+  if (!/[`~]/.test(source)) return normalizeProse(source)
+  // Use CommonMark's actual code ranges, including nested fences and multi-backtick spans.
+  let start = 0
+  let output = ''
+  visit(fromMarkdown(source), node => {
+    if (node.type !== 'inlineCode' && node.type !== 'code') return
+    const from = node.position?.start.offset
+    const to = node.position?.end.offset
+    if (from === undefined || to === undefined) return
+    if (node.type === 'code' && !/^[ \t]*(?:`{3,}|~{3,})/.test(source.slice(from, to))) return
+    output += normalizeProse(source.slice(start, from)) + source.slice(from, to)
+    start = to
+  })
+  return output + normalizeProse(source.slice(start))
+}
 
-export default memo(function Markdown({ children, onPage }: MarkdownProps) {
+interface MarkdownProps { children: string; onPage?: (page: number) => void; paperId?: string }
+
+export default memo(function Markdown({ children, onPage, paperId }: MarkdownProps) {
   const { t } = useI18n()
   return <div className="paper-markdown">
-    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, pageCitations]} rehypePlugins={[rehypeKatex]}
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath, pageCitations]} rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false, errorColor: 'currentColor' }]]}
+      urlTransform={(url, key, node) => paperId && node.tagName === 'img' && key === 'src' && url.startsWith('crop:')
+        ? url : defaultUrlTransform(url)}
       components={{
+        p({ node, children }) {
+          const hasFigure = paperId && node?.children.some(child => child.type === 'element' &&
+            child.tagName === 'img' && String(child.properties.src).startsWith('crop:'))
+          return hasFigure ? <div>{children}</div> : <p>{children}</p>
+        },
+        img({ src, alt, title }) {
+          if (paperId && typeof src === 'string' && src.startsWith('crop:')) {
+            return <figure className="paper-inline-figure">
+              <img src={cropImage(paperId, src.slice(5))} alt={alt || ''} loading="lazy" />
+              {alt && <figcaption>{alt}</figcaption>}
+            </figure>
+          }
+          return <img src={src || undefined} alt={alt || ''} title={title} />
+        },
         a({ href, children: label }) {
           const page = href?.match(/^#paper-page-([1-9]\d*)$/)
           if (page) return onPage

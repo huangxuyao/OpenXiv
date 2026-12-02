@@ -88,9 +88,9 @@ const diagnostics = [
   ['lark-cli 返回的知识库节点信息不完整。', 'lark-cli returned incomplete Wiki node information'],
   ['未找到 lark-cli。请安装或设置 OPENXIV_LARK_CLI。', 'lark-cli is unavailable. Install it or set OPENXIV_LARK_CLI.'],
   ['无法运行 lark-cli，请检查本机安装。', 'lark-cli is unavailable. Check your local installation.'],
-  ['lark-cli 未完成 {action}。请先查看飞书，再重试。', 'Could not complete lark-cli {action}. Check Feishu before retrying.'],
+  ['lark-cli 未完成 {action}。请先查看飞书 / Lark，再重试。', 'Could not complete lark-cli {action}. Check Lark / Feishu before retrying.'],
   ['lark-cli {action} 失败，请检查登录状态和目标权限。', 'lark-cli {action} failed. Check user login and target permissions.'],
-  ['未收到文档 ID 或链接，请先查看飞书，再重试。', 'Missing document ID or URL in creation response. Check Feishu before retrying.'],
+  ['未收到文档 ID 或链接，请先查看飞书 / Lark，再重试。', 'Missing document ID or URL in creation response. Check Lark / Feishu before retrying.'],
 ] as const
 
 const exact = { zh: new Map<string, string>(), en: new Map<string, string>() }
@@ -115,6 +115,9 @@ export function localizeError(message: string, locale: Locale): string {
   const field = /^([\w.-]+) · (.+)$/.exec(message)
   if (field) return field[1] + ' · ' + localizeError(field[2], locale)
   if (message.startsWith('Value error, ')) return localizeError(message.slice('Value error, '.length), locale)
+  // Older lark-cli responses use a single brand name in these diagnostics.
+  message = message.replace('Check Feishu before retrying.', 'Check Lark / Feishu before retrying.')
+    .replace('请先查看飞书，再重试。', '请先查看飞书 / Lark，再重试。')
   const translated = exact[locale].get(message)
   if (translated) return translated
   for (const { pattern, target } of patterns[locale]) {

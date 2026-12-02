@@ -83,9 +83,9 @@ class SettingsStore:
             provider.update(api_key=masked(key), has_api_key=bool(key))
         return result
 
-    def resolve_skill(self, role: SkillRole, override: str | None = None) -> str:
+    def resolve_skill(self, role: SkillRole, override: str | None = None, *, fmt: str | None = None) -> str:
         settings = self.read()
-        return self.skills.resolve(role, getattr(settings, f"{role}_skill"), override)
+        return self.skills.resolve(role, getattr(settings, f"{role}_skill"), override, fmt=fmt)
 
     def resolve(self, role, override=None, *, vision=False) -> tuple[Provider, str]:
         settings = self.read()

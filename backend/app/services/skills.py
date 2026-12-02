@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, StrictBool
+from pydantic import BaseModel, Field, StrictBool
 import yaml
 
-from ..schemas import Identifier, Text
+from ..schemas import ArchiveFormat, Identifier, Text
 
 
 SkillRole = Literal["analysis", "translation", "archive"]
@@ -24,6 +24,7 @@ class SkillInfo(BaseModel):
     label: Text
     label_en: Text
     role: SkillRole
+    formats: list[ArchiveFormat] = Field(default_factory=list)
     description: Text
     description_en: Text
     is_default: StrictBool = False
@@ -100,10 +101,22 @@ class SkillRegistry:
                              for skill_id in ordered]
         return catalog
 
-    def resolve(self, role: SkillRole, preferred: str | None, override: str | None = None) -> str:
+    def resolve(self, role: SkillRole, preferred: str | None, override: str | None = None,
+                *, fmt: str | None = None) -> str:
         entries, defaults = self._entries()
         skills = entries[role]
-        if override is not None and override not in skills:
-            raise HTTPException(422, f"Skill '{override}' is unavailable for role '{role}'.")
-        selected = skills.get(override or preferred or "") or skills.get(defaults.get(role, ""))
+        if override is not None:
+            if override not in skills:
+                raise HTTPException(422, f"Skill '{override}' is unavailable for role '{role}'.")
+            return skills[override].instruction
+        selected = skills.get(preferred or "")
+        if role == "archive" and fmt is not None:
+            if selected and (not selected.info.formats or fmt in selected.info.formats):
+                return selected.instruction
+            compatible = (s for s in skills.values() if fmt in s.info.formats or not s.info.formats)
+            selected = min(compatible, key=lambda s: (
+                not s.info.formats, s.info.source != "custom", not s.info.is_default, s.info.id,
+            ), default=None)
+        else:
+            selected = selected or skills.get(defaults.get(role, ""))
         return selected.instruction if selected else ""

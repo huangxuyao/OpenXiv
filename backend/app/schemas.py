@@ -202,14 +202,25 @@ class Chat(GenerationChoice):
     attached_paper_ids: list[Identifier] = Field(default_factory=list, max_length=32)
 
 
+ArchiveFormat = Literal["lark", "pptx", "docx", "markdown"]
+
+
 class ArchiveDraft(GenerationChoice):
+    format: ArchiveFormat = "lark"
     include_crop_ids: list[Identifier] | None = None
 
 
 class ArchiveContent(BaseModel):
     title: Text
-    markdown: Annotated[str, Field(min_length=1)]
+    markdown: str = ""
+    deck: dict | None = None
     crop_ids: list[Identifier] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_content(self):
+        if not self.markdown.strip() and not self.deck:
+            raise ValueError("Provide Markdown or a slide deck to archive")
+        return self
 
 
 class ArchivePublish(ArchiveContent):

@@ -187,13 +187,15 @@ function WikiFields({ value, update }: { value: FeishuConfig; update: (f: Feishu
   return <section className="ps-section">
     <h3>{t('settings.wiki')}</h3>
     <label className="ps-field">{t('settings.nodeLink')}
-      <input value={target} placeholder="https://example.feishu.cn/wiki/…" spellCheck={false}
+      <input value={target} placeholder="https://your-org.feishu.cn/wiki/... / https://your-org.larksuite.com/wiki/..." spellCheck={false}
         onChange={e => {
           const raw = e.target.value
           change({ wiki_url: raw.includes('://') ? raw : '', parent_node_token: raw.includes('://') ? '' : raw, space_id: '', target_title: '' })
         }} />
     </label>
-    <p className="ps-help">{t('settings.defaultLibraryHint')}</p>
+    <p className="ps-help">{t('settings.defaultLibraryHint')} {t('settings.brandSetup', {
+      feishu: 'lark-cli config init --brand feishu', lark: 'lark-cli config init --brand lark',
+    })}</p>
     <label className="ps-field">{t('settings.spaceId')}
       <input value={value.space_id} placeholder={t('settings.spaceHint')}
         onChange={e => change({ space_id: e.target.value, target_title: '' })} />

@@ -41,19 +41,19 @@
   - **原色高清框选（`Alt + 拖拽`）**：即使开启暗色纸张，框选架构图、表格、公式时底层一律抓取未反色的原始白底高清 PNG，用于视觉识图翻译、公式讲解或收藏为 PPT 素材。
   - **右侧独立双 Session（`分析` | `翻译`）**：深度分析对话（支持可点击跳转的 `[P.N]` 页码引用与 `@其他论文` 多文对照）与持久化「原文 ↔ 译文」对照流完全分离，各自独立选模型、各自独立选 Skill，互不干扰。
 - **可插拔 Skills 体系（`skills/` + `skills.sh`）**
-  - 内置 **9 套精心打磨的 `SKILL.md`**，按 **分析 / 翻译 / 归档** 三个角色彻底解耦；只需把自定义 `SKILL.md` 放到 `data/skills/<名称>/SKILL.md` 即可自动热加载进界面。
-  - 附带 `scripts/install-skills.sh`，一键从 [`skills.sh`](https://skills.sh) 补齐 Anthropic 官方 `pptx` / `docx` / `pdf` 及飞书配套 Agent Skills。
+  - 内置 **10 套精心打磨的 `SKILL.md`**，按 **分析 / 翻译 / 归档（按 4 种导出格式独立路由）** 彻底解耦；只需把自定义 `SKILL.md` 放到 `data/skills/<名称>/SKILL.md` 即可自动热加载进界面。
+  - 附带 `scripts/install-skills.sh`，一键从 [`skills.sh`](https://skills.sh) 补齐 Anthropic 官方 `pptx` / `docx` / `pdf` 及飞书 / Lark 配套 Agent Skills。
 - **视觉化多级「文献库」工作区**
   - 220px 可折叠树形侧栏，支持最多 **4 级嵌套子文件夹**、父文件夹自动汇总子文件夹数量与 **3 张扇形堆叠封面预览**、直接拖拽论文至文件夹/子文件夹归类；清晰区分 **`稍后读`**、**`最近收藏`** 与 **`阅读足迹`**。
 - **自由接入 API 与本机 CLI**
   - 设置页内置 8 套一键模板：**OpenAI、DeepSeek、OpenRouter、本地 Ollama、Claude CLI、Codex CLI、Gemini CLI、AGY CLI**。
   - API Key 仅存本地 `data/settings.json`（`0600` 权限，已加入 `.gitignore`，接口返回自动脱敏）。
-- **四合一总结归档与导出**
-  - 融合论文全文 + 高亮笔记 + 框选 PPT 原图 + 完整分析问答 Session，一键输出：
-    - **写入飞书知识库**（通过本机 `lark-cli` 自动建页并内嵌全部勾选截图）
-    - **导出 Word（`.docx`）**（规范精读报告 + 居中内嵌高清原图与图注）
-    - **导出组会 PPT（`.pptx`）**（16:9 极简学术风封面 + 自动分页要点 + 演讲者备注 + 独立图表展示页）
-    - **下载 Markdown（`.md`）**（无缝导入 Obsidian / Notion / Typora）
+- **4 路独立推理「导出工作室」**
+  - 面向不同载体分别执行专属 AI 推理与渲染工具链，直接以**论文原标题**命名，并将你在阅读中的提问重点自然融入对应正文与讲稿（不硬凑「疑点与问答」尾巴板块），全链路修复公式渲染：
+    - **飞书 / Lark 知识库**（同时支持 `feishu.cn` 与 `larksuite.com`；原生 DocxXML + `<img path="@./..."/>` **图文交替内联插图** + 原生 `<callout>` / `<latex>` 公式）
+    - **组会演示 PPT（`.pptx`）**（面向口头讲述的结构化幻灯片 JSON → 弹窗内**逐页图文联动卡片预览** → 根据图宽高比自动匹配顶图三卡/左右分栏、大数字指标卡、原生表格、讲者备注）
+    - **Word 精读报告（`.docx`）**（**原生可编辑 Word OMML 公式** + 章节内联高清插图 + 规范学术排版）
+    - **Markdown 笔记（`.md` / `.zip`）**（严格校准的 KaTeX 公式语法，无缝导入 Obsidian / Typora / GitHub，支持打包含 `assets/*.png` 的 `.zip`）
 
 ---
 
@@ -114,7 +114,7 @@ OpenXiv 将 **分析**、**翻译**、**归档导出** 三类能力拆分为独�
 | --- | --- | --- |
 | **分析技能**（`分析` / `摘要`） | `深度精读` · `审稿评审` · `3分钟速览` | 重建作者思路/手推直觉/脆弱假设、审稿人批判评估、或快速扫榜速览 |
 | **翻译技能**（`翻译` Session） | `学术中译` · `精读+术语表` · `通俗直译` | 保真保留 LaTeX 公式中译、附带专业术语对照表、或白话拆解长难句 |
-| **归档技能**（`归档导出`） | `飞书精读卡` · `组会 PPT 提纲` · `Word 精读报告` | 面向飞书知识库/Obsidian、16:9 `.pptx` 组会演示、或 `.docx` 正式报告 |
+| **归档技能**（`导出工作室`） | `飞书 / Lark 论文精读` · `组会汇报 PPT` · `Word 精读报告` · `Markdown 知识笔记` | 4 路独立推理：图文交替飞书/Lark 文档、口述图文联动 PPT、原生 OMML Word、纯净 KaTeX Markdown |
 
 - **自定义技能**：按 `skills/*/SKILL.md` 的 YAML frontmatter 格式（`name` / `label` / `role` / `description`），把自己的文件放入 `./data/skills/<名称>/SKILL.md` 即可在界面直接使用。
 - **一键安装 `skills.sh` 配套办公/飞书技能**（供 Claude Code / Codex / Cursor / Antigravity 等编程 Agent 协作）：
@@ -123,12 +123,13 @@ OpenXiv 将 **分析**、**翻译**、**归档导出** 三类能力拆分为独�
 ./scripts/install-skills.sh
 ```
 
-- **飞书知识库一键归档（可选）**：
+- **飞书 / Lark 知识库一键归档（可选，同时支持国内飞书与国际版 Lark）**：
 ```bash
 npm i -g @larksuite/cli
+lark-cli config init --brand feishu   # 国际版 Lark 请使用 --brand lark
 lark-cli auth login
 ```
-登录后在 **设置 → 飞书知识库** 中粘贴目标 Wiki 链接并点「验证」，即可在阅读器右上角一键同步飞书知识库并自动插入框选原图。
+登录后在 **设置 → 飞书 / Lark 知识库** 中粘贴目标 Wiki 链接（`feishu.cn` 或 `larksuite.com`）并点「验证」，即可在阅读器右上角一键发布图文交替原生云文档。
 
 ---
 

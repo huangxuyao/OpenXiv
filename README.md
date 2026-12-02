@@ -41,19 +41,19 @@ OpenXiv gives you an **alphaXiv-grade split reading workbench** running complete
   - **Un-inverted Area Crop (`Alt + Drag`)**: Even in dark-paper mode, cropping figures, tables, or equations captures crisp original white-background high-DPI PNGs for vision Q&A, vision translation, or PPT slide clips.
   - **Dual Persistent Sessions (`分析` | `翻译`)**: Keep deep paper analysis (with clickable `[P.N]` page citations and `@paper` multi-paper context) completely separate from your persistent bilingual **Original ↔ Translation** comparison stream—each with its own independent model and Skill!
 - **Pluggable Skills System (`skills/` + `skills.sh`)**
-  - Ships with **9 curated `SKILL.md` skills** separated by role (`analysis`, `translation`, `archive`). Drop your own `SKILL.md` into `data/skills/<name>/SKILL.md` to extend or override built-ins automatically.
-  - Includes a one-command companion installer (`scripts/install-skills.sh`) for top **`skills.sh`** skills (`pptx`, `docx`, `pdf`, Feishu/Lark).
+  - Ships with **10 curated `SKILL.md` skills** separated by role (`analysis`, `translation`, `archive`) and export format (`lark`, `pptx`, `docx`, `markdown`). Drop your own `SKILL.md` into `data/skills/<name>/SKILL.md` to extend or override built-ins automatically.
+  - Includes a one-command companion installer (`scripts/install-skills.sh`) for top **`skills.sh`** skills (`pptx`, `docx`, `pdf`, Lark / Feishu).
 - **Visual Nested-Folder Library (`文献库`)**
   - Collapsible tree sidebar supporting up to 4 levels of nested subfolders, fanned 3-cover folder previews, drag-and-drop paper organization, built-in **Read Later (`稍后读`)** queue, and separate **Reading History (`阅读足迹`)**.
 - **Bring Your Own Model (BYOK) & Local CLIs**
   - **OpenAI-compatible HTTP APIs** with 1-click presets (`OpenAI`, `DeepSeek`, `OpenRouter`, `Ollama`) and separate role bindings for Translation, Analysis, and Archiving.
   - **Local CLI Drivers**: Zero-API-key support for `Claude Code CLI`, `Codex CLI`, `Gemini CLI`, and `AGY CLI` (configurable via `PATH` or `OPENXIV_*_CLI` env vars).
-- **4-in-1 Synthesis & Export**
-  - Synthesize the paper + your highlights + selected PPT figure crops + entire Q&A session into:
-    - **Feishu / Lark Wiki** (one-click publish + native image embedding via `lark-cli`)
-    - **Word (`.docx`)** (formatted research memo with embedded high-DPI crops)
-    - **PowerPoint (`.pptx`)** (16:9 editorial slide deck with speaker notes & dedicated figure showcase slides)
-    - **Markdown (`.md`)** (ready for Obsidian, Notion, or Typora)
+- **4-Format Independent Export Studio (`导出工作室`)**
+  - Runs a dedicated, format-tailored AI pipeline for each output (weaving your reading Q&A & highlights directly into relevant sections—never tacking on a separate Q&A appendix—with paper title verbatim and clean math rendering):
+    - **Lark / Feishu Wiki** (native DocxXML via `lark-cli` with **interleaved inline figures** inside matching sections, `<callout>`, `<latex>`, and dual `feishu.cn` / `larksuite.com` support)
+    - **PowerPoint (`.pptx`)** (live-presentation 16:9 slide deck JSON → slide-by-slide visual preview + **paired figure-text layouts**, hero metric cards, native tables, crisp Unicode math, and oral speaker notes)
+    - **Word (`.docx`)** (formatted research memo with **native editable Word OMML equations** and interleaved inline figures)
+    - **Markdown (`.md` / `.zip`)** (KaTeX-clean Markdown ready for Obsidian / Typora / GitHub, plus `.zip` bundle with `assets/*.png`)
 
 ---
 
@@ -121,23 +121,24 @@ OpenXiv decouples **Analysis**, **Translation**, and **Archive/Export** prompts 
 | --- | --- | --- |
 | **Analysis** (`分析` / `摘要`) | `paper-deep-reading` · `academic-paper-review` · `concise-overview` | Deep author-reasoning walkthrough, peer-review critique, or 3-min quick brief |
 | **Translation** (`翻译` Session) | `academic-translation-zh` · `bilingual-glossary` · `plain-explainer-zh` | Faithful LaTeX-preserving Chinese translation, bilingual glossary, or plain-language explainer |
-| **Archive / Export** (`归档导出`) | `feishu-concise-doc` · `group-meeting-pptx` · `word-research-memo` | Feishu Wiki note, slide-by-slide `.pptx` outline, or formal `.docx` memo |
+| **Archive / Export** (`导出工作室`) | `feishu-concise-doc` · `group-meeting-pptx` · `word-research-memo` · `markdown-knowledge-note` | Native Lark/Feishu XML note, presentation `.pptx` deck, native-OMML `.docx` memo, or KaTeX-clean `.md`/`.zip` |
 
 **Add your own Skill:** Drop a `SKILL.md` with YAML frontmatter (`name`, `label`, `role`, `description`) into `./data/skills/<your-skill>/SKILL.md` — it appears automatically in the Reader UI.
 
-**Install companion [`skills.sh`](https://skills.sh) skills** (for Claude Code / Codex / Cursor / Antigravity office & Feishu workflows):
+**Install companion [`skills.sh`](https://skills.sh) skills** (for Claude Code / Codex / Cursor / Antigravity office & Lark/Feishu workflows):
 
 ```bash
 ./scripts/install-skills.sh
 # Installs official anthropics/skills (pptx, docx, pdf) via `npx skills@latest add`
 ```
 
-**Optional Feishu / Lark Wiki Integration:**
+**Optional Lark / Feishu Wiki Integration (supports both `feishu.cn` and `larksuite.com`):**
 ```bash
 npm i -g @larksuite/cli
+lark-cli config init --brand feishu   # or --brand lark for International Lark
 lark-cli auth login
 ```
-Then paste your target Feishu Wiki URL in **Settings → Feishu Wiki** and click **Verify**.
+Then paste your target Lark or Feishu Wiki URL in **Settings → Lark / Feishu Wiki** and click **Verify**.
 
 ---
 

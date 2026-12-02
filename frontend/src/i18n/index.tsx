@@ -7,6 +7,7 @@ export type Locale = 'zh' | 'en'
 
 const messages = {
   ...libraryMessages, ...readerMessages, ...settingsMessages,
+  'library.archived': ['已归档到飞书 / Lark', 'Archived to Lark / Feishu'],
   'nav.main': ['主导航', 'Main navigation'],
   'nav.home': ['OpenXiv 首页', 'OpenXiv home'],
   'nav.explore': ['探索', 'Explore'],
